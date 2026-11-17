@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show PaintingContextCallback;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tokens.dart';
@@ -149,7 +151,7 @@ class CylinderController extends ChangeNotifier {
 }
 
 /// Paints the panels around the cylinder, back to front.
-class CylinderView extends StatelessWidget {
+class CylinderView extends StatefulWidget {
   const CylinderView({
     super.key,
     required this.controller,
@@ -159,6 +161,9 @@ class CylinderView extends StatelessWidget {
     this.hideLeftAtRest = false,
     this.mirror = false,
     this.mirrorOpacity = 0.6,
+    this.bleed = 0,
+    this.contentChanges,
+    this.faceVersion,
   });
 
   final CylinderController controller;
@@ -176,52 +181,197 @@ class CylinderView extends StatelessWidget {
   final bool mirror;
   final double mirrorOpacity;
 
-  /// Panels further than this many steps from the front are not built.
+  /// How far a panel paints outside its own box (its drop shadow). The
+  /// picture taken of a panel while the cylinder turns includes this margin.
+  final double bleed;
+
+  /// Notifies when the content of some panel may have changed, and
+  /// [faceVersion] tells which: a panel's cached picture is thrown away when
+  /// the value returned for its index changes.
+  final Listenable? contentChanges;
+  final int Function(int index)? faceVersion;
+
+  /// Panels further than this many steps from the front are not painted.
   static const double buildRange = 3.6;
+
+  /// Panels are kept built (laid out, but not painted) this many steps past
+  /// [buildRange], so the ones a turn brings into view are already there
+  /// when the turn starts instead of being built during its first frame.
+  static const double keepReady = 1.1;
+
+  @override
+  State<CylinderView> createState() => _CylinderViewState();
+}
+
+class _CylinderViewState extends State<CylinderView> {
+  /// The resting position the set of built panels is centred on. It only
+  /// moves while the cylinder is still (or after turning more than a step),
+  /// so no panel has to be built in the middle of a turn.
+  late int _readyCenter = widget.controller.position.round();
+
+  // Pictures. A panel that is not being used is drawn once into a picture,
+  // and the picture is what gets moved, faded and drawn, instead of drawing
+  // the panel's text and shapes again in 3D on every frame. Only the front
+  // panel at rest is live (and editable); it becomes a picture the moment
+  // the cylinder starts to turn. Pictures are kept from one turn to the
+  // next, so starting a turn only has to take one: the front panel's.
+  final Map<int, SnapshotController> _pictures = {};
+  final Map<int, int> _versions = {};
+  bool _wasMoving = false;
+  int? _liveAtStart;
+  late int _restFront = widget.controller.front;
+
+  SnapshotController _picture(int i) => _pictures.putIfAbsent(i, () {
+        _versions[i] = widget.faceVersion?.call(i) ?? 0;
+        return SnapshotController(allowSnapshotting: true);
+      });
+
+  /// Throws away the pictures of panels whose content changed.
+  void _onContentChanged() {
+    final version = widget.faceVersion;
+    if (version == null) return;
+    for (final i in _pictures.keys) {
+      final v = version(i);
+      if (_versions[i] != v) {
+        _versions[i] = v;
+        _pictures[i]!.clear();
+      }
+    }
+  }
+
+  void _clearPictures() {
+    for (final c in _pictures.values) {
+      c.clear();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.contentChanges?.addListener(_onContentChanged);
+  }
+
+  @override
+  void didUpdateWidget(CylinderView old) {
+    super.didUpdateWidget(old);
+    if (old.contentChanges != widget.contentChanges) {
+      old.contentChanges?.removeListener(_onContentChanged);
+      widget.contentChanges?.addListener(_onContentChanged);
+    }
+    if (!identical(old.faces, widget.faces) ||
+        old.faceRect.size != widget.faceRect.size ||
+        old.bleed != widget.bleed) {
+      // different panels, size or corner radius: every picture is stale
+      _clearPictures();
+    }
+    _onContentChanged();
+  }
+
+  @override
+  void dispose() {
+    widget.contentChanges?.removeListener(_onContentChanged);
+    for (final c in _pictures.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final mirror = widget.mirror;
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
+        final faces = widget.faces;
         final n = faces.length;
         final geo = CylinderGeometry(
-            count: n, faceWidth: faceRect.width, perspective: perspective);
+            count: n,
+            faceWidth: widget.faceRect.width,
+            perspective: widget.perspective);
         final pos = controller.position;
         final front = controller.front;
+        final moving = controller.moving;
+        if (!moving || (pos - _readyCenter).abs() > 1) {
+          _readyCenter = pos.round();
+        }
+        const ready = CylinderView.buildRange + CylinderView.keepReady;
 
-        final visible = <(int, double)>[];
+        // (panel, steps from the front, painted)
+        final built = <(int, double, bool)>[];
         for (var i = 0; i < n; i++) {
           final rel = CylinderGeometry.wrap(i - pos, n);
-          if (rel.abs() > buildRange) continue;
-          if (mirror && rel > 0.6) continue;
-          if (hideLeftAtRest && !controller.moving && rel < -0.5) continue;
-          visible.add((i, rel));
+          final fromCenter =
+              CylinderGeometry.wrap((i - _readyCenter).toDouble(), n);
+          var painted = rel.abs() <= CylinderView.buildRange;
+          if (mirror && rel > 0.6) painted = false;
+          if (widget.hideLeftAtRest && !moving && rel < -0.5) painted = false;
+          // at rest the peek copy of the front panel lies wholly under the
+          // overview map
+          if (mirror && !moving && rel > -0.5) painted = false;
+          final keep = fromCenter.abs() <= ready &&
+              !(mirror && fromCenter > 0.6 + CylinderView.keepReady);
+          if (painted || keep) built.add((i, rel, painted));
         }
         // Flutter does not depth-sort: paint the farthest panels first
-        visible.sort((a, b) => b.$2.abs().compareTo(a.$2.abs()));
+        built.sort((a, b) => b.$2.abs().compareTo(a.$2.abs()));
+
+        final bleed = widget.bleed;
+
+        // The panel that was live when a turn started may have been captured
+        // with a hovered row or a text cursor; retake its picture afterwards.
+        if (moving && !_wasMoving) _liveAtStart = mirror ? null : _restFront;
+        if (!moving && _wasMoving) {
+          if (_liveAtStart != null && _liveAtStart != front) {
+            _pictures[_liveAtStart]?.clear();
+          }
+          _liveAtStart = null;
+        }
+        if (!moving) _restFront = front;
+        _wasMoving = moving;
+
+        final asPicture = <int, bool>{
+          for (final (i, _, _) in built)
+            i: mirror || moving || i != front,
+        };
+        for (final e in asPicture.entries) {
+          _picture(e.key).allowSnapshotting = e.value;
+        }
 
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            for (final (i, rel) in visible)
+            for (final (i, rel, painted) in built)
               Positioned.fromRect(
                 key: ValueKey<int>(i),
-                rect: faceRect,
-                child: Transform(
-                  transform: geo.faceMatrix(rel),
-                  alignment: Alignment.center,
-                  child: Opacity(
-                    // non-front panels at 60 %
-                    opacity: mirror
-                        ? mirrorOpacity
-                        : 1 - 0.4 * math.min(rel.abs(), 1.0),
-                    child: IgnorePointer(
-                      // only the front panel is interactive and focusable
-                      ignoring: mirror || i != front,
-                      child: ExcludeFocus(
-                        excluding: mirror || i != front,
-                        child: faces[i],
+                rect: widget.faceRect.inflate(bleed),
+                // kept in the tree while hidden, so showing it again costs
+                // nothing
+                child: Offstage(
+                  offstage: !painted,
+                  child: Transform(
+                    transform: geo.faceMatrix(rel),
+                    alignment: Alignment.center,
+                    child: Opacity(
+                      // non-front panels at 60 %; for a picture the fade is
+                      // applied when the picture is drawn instead
+                      opacity: asPicture[i]! ? 1 : _fade(rel),
+                      child: IgnorePointer(
+                        // only the front panel is interactive and focusable
+                        ignoring: mirror || i != front,
+                        child: ExcludeFocus(
+                          excluding: mirror || i != front,
+                          child: SnapshotWidget(
+                            controller: _picture(i),
+                            mode: SnapshotMode.permissive,
+                            autoresize: true,
+                            painter: _PanelPicturePainter(_fade(rel)),
+                            child: Padding(
+                              padding: EdgeInsets.all(bleed),
+                              child: faces[i],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -232,6 +382,39 @@ class CylinderView extends StatelessWidget {
       },
     );
   }
+
+  /// Non-front panels are shown at 60 %.
+  double _fade(double rel) => widget.mirror
+      ? widget.mirrorOpacity
+      : 1 - 0.4 * math.min(rel.abs(), 1.0);
+}
+
+/// Draws a panel's picture while the cylinder turns, faded to [opacity].
+class _PanelPicturePainter extends SnapshotPainter {
+  _PanelPicturePainter(this.opacity);
+  final double opacity;
+
+  @override
+  void paint(PaintingContext context, Offset offset, Size size,
+          PaintingContextCallback painter) =>
+      painter(context, offset);
+
+  @override
+  void paintSnapshot(PaintingContext context, Offset offset, Size size,
+      ui.Image image, Size sourceSize, double pixelRatio) {
+    context.canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      offset & size,
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..color = Color.fromRGBO(0, 0, 0, opacity),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PanelPicturePainter oldPainter) =>
+      oldPainter.opacity != opacity;
 }
 
 /// Horizontal drag / swipe that turns the cylinder. Vertical drags are left

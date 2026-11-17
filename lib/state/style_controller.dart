@@ -87,6 +87,19 @@ class StyleController extends ChangeNotifier {
   /// 0 = standard, 1 = low zoom.
   int variantOf(int num) => _variant[num] ?? 0;
 
+  /// A value that changes whenever anything shown for category [num] changes
+  /// (its variant or any colour of the shown variant). Lets a cached picture
+  /// of that category's panel know when it is out of date.
+  int categorySignature(int num) {
+    final cat = categoryOf(num);
+    return Object.hash(
+      variantOf(num),
+      Object.hashAll([
+        for (final item in cat.items) shownColor(num, item.key).toARGB32(),
+      ]),
+    );
+  }
+
   void setVariant(int num, int variant) {
     if (!categoryOf(num).hasVariants || variant < 0 || variant > 1) return;
     if (variantOf(num) == variant) return;

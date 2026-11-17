@@ -239,6 +239,10 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
+  /// Room around a panel for its drop shadow (0 20px 50px), so the shadow
+  /// stays in the picture taken of the panel while the cylinder turns.
+  static const double _panelBleed = 80;
+
   double _perspective(Size size) => 1.4 * math.max(size.width, size.height);
 
   List<Widget> _chrome(Size size, bool mobile) {
@@ -272,6 +276,7 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   List<Widget> _mobileLayers(Size size, double radius) {
     // panel: 72 % of the width, 78 % of the height, shifted down 6 %
+    final style = context.read<StyleController>();
     final w = size.width * 0.72, h = size.height * 0.78;
     final faceRect = Rect.fromLTWH(
         (size.width - w) / 2, (size.height - h) / 2 + size.height * 0.06, w, h);
@@ -285,6 +290,12 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             faces: _faces,
             faceRect: faceRect,
             perspective: _perspective(size),
+            bleed: _panelBleed,
+            contentChanges: style,
+            // panel 0 is the overview map, which shows every colour
+            faceVersion: (i) => i == 0
+                ? style.revision
+                : style.categorySignature(categories[i - 1].num),
           ),
         ),
       ),
@@ -295,6 +306,7 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   // --------------------------------------------------------------- desktop
 
   List<Widget> _desktopLayers(Size size, double radius) {
+    final style = context.read<StyleController>();
     final W = size.width, H = size.height;
     final ovLeft = 0.07 * W, ovW = 0.39 * W, gap = 0.01 * W;
     final top = 0.05 * H, faceH = 0.90 * H;
@@ -331,6 +343,9 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   perspective: persp,
                   mirror: true,
                   mirrorOpacity: _peekHover ? 0.72 : 0.6,
+                  contentChanges: style,
+                  faceVersion: (i) =>
+                      style.categorySignature(categories[i].num),
                 ),
               ),
             ),
@@ -355,6 +370,9 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ovLeft + ovW + gap - stageLeft, top, faceW, faceH),
               perspective: persp,
               hideLeftAtRest: true,
+              bleed: _panelBleed,
+              contentChanges: style,
+              faceVersion: (i) => style.categorySignature(categories[i].num),
             ),
           ),
         ),
