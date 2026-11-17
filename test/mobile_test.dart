@@ -25,9 +25,10 @@ void main() {
 
     final face = tester.getRect(k('overview-face'));
     expect(face.width, closeTo(0.72 * 390, 0.01));
-    expect(face.height, closeTo(0.78 * 844, 0.01));
+    // starts just below the title bar, ends 4 % above the bottom edge
+    expect(face.top, closeTo(58, 0.01));
+    expect(face.bottom, closeTo(844 - 0.04 * 844, 0.01));
     expect(face.center.dx, closeTo(195, 0.01));
-    expect(face.center.dy, closeTo(844 * 0.56, 0.01)); // shifted down 6 %
   }, variant: mobile);
 
   testWidgets('a touch platform uses the mobile layout even when wide', (tester) async {

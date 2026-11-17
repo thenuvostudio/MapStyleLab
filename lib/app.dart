@@ -243,6 +243,10 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// stays in the picture taken of the panel while the cylinder turns.
   static const double _panelBleed = 80;
 
+  /// Mobile: gap between the top of the screen (below the status bar) and
+  /// the panel; just enough to clear the title and the menu button.
+  static const double _mobilePanelTop = 58;
+
   double _perspective(Size size) => 1.4 * math.max(size.width, size.height);
 
   List<Widget> _chrome(Size size, bool mobile) {
@@ -275,11 +279,15 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   // ---------------------------------------------------------------- mobile
 
   List<Widget> _mobileLayers(Size size, double radius) {
-    // panel: 72 % of the width, 78 % of the height, shifted down 6 %
+    // panel: 72 % of the width; it starts just below the title bar and runs
+    // down to 4 % of the height above the bottom edge
+    final safe = MediaQuery.paddingOf(context);
+    final w = size.width * 0.72;
+    final panelTop = safe.top + _mobilePanelTop;
+    final h = math.max(
+        size.height - panelTop - size.height * 0.04 - safe.bottom, 120.0);
+    final faceRect = Rect.fromLTWH((size.width - w) / 2, panelTop, w, h);
     final style = context.read<StyleController>();
-    final w = size.width * 0.72, h = size.height * 0.78;
-    final faceRect = Rect.fromLTWH(
-        (size.width - w) / 2, (size.height - h) / 2 + size.height * 0.06, w, h);
     return [
       Positioned.fill(
         child: CylinderGestures(
