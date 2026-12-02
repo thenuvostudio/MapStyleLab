@@ -9,8 +9,16 @@ import '../../theme/tokens.dart';
 typedef ColorResolver = Color Function(String key);
 
 class DrawCtx {
-  const DrawCtx(this.resolve, {this.roadScale = 1});
+  const DrawCtx(this.resolve,
+      {this.roadScale = 1, this.unitsPerPx = 1, this.level = 16});
   final ColorResolver resolve;
+
+  /// Map units per screen pixel, so features can keep a minimum on-screen
+  /// size (road widths, pins, names) while the map zooms.
+  final double unitsPerPx;
+
+  /// The overview map's zoom level; features can hide below a level.
+  final int level;
 
   /// Width factor for roads (0.55 in the Low zoom variant).
   final double roadScale;
@@ -22,12 +30,30 @@ class DrawCtx {
 /// One drawable map feature. [keys] are the colour settings it shows; a
 /// feature without keys is decoration and is never dimmed.
 class Feature {
-  const Feature(this.keys, this.paint);
+  const Feature(this.keys, this.paint, {this.bounds});
   final Set<String> keys;
+
+  /// Where the feature draws, in map units; when set, the painter skips the
+  /// feature while it is off screen.
+  final Rect? bounds;
   final void Function(Canvas canvas, DrawCtx ctx) paint;
 }
 
 const white = Color(0xFFFFFFFF);
+
+/// Minimum on-screen width of each road class, so the road network stays
+/// visible when zoomed out (bigger roads stay thicker).
+const Map<String, double> roadMinPx = {
+  'motorway': 3.4,
+  'trunk': 3.0,
+  'primary': 2.6,
+  'secondary': 2.2,
+  'tertiary': 1.8,
+  'residential': 1.1,
+  'service': 0.9,
+  'pedestrian': 0.9,
+};
+
 
 /// `k('a b')` → {'a', 'b'}
 Set<String> k(String keys) =>
@@ -70,9 +96,12 @@ Feature shapePath(
   bool scaleWidth = false,
   double extraWidth = 0,
   String? cacheKey,
+  double minPx = 0,
+  int minLevel = 0,
 }) {
   final id = cacheKey ?? 'anon${_anon++}';
   return Feature(keys, (canvas, ctx) {
+    if (ctx.level < minLevel) return;
     Color col(Object src) {
       final c = ctx.c(src);
       return opacity >= 1 ? c : c.withValues(alpha: c.a * opacity);
@@ -87,8 +116,9 @@ Feature shapePath(
             ..color = col(fill));
     }
     if (stroke != null) {
-      final width =
-          strokeWidth * (scaleWidth ? ctx.roadScale : 1) + extraWidth;
+      final width = math.max(
+          strokeWidth * (scaleWidth ? ctx.roadScale : 1) + extraWidth,
+          minPx * ctx.unitsPerPx);
       canvas.drawPath(
           dash == null ? path : _dashed(id, path, dash),
           Paint()
@@ -115,8 +145,12 @@ Feature shape(
   double opacity = 1,
   bool scaleWidth = false,
   double extraWidth = 0,
+  double minPx = 0,
+  int minLevel = 0,
 }) =>
     shapePath(keys, svgPath(d),
+        minPx: minPx,
+        minLevel: minLevel,
         fill: fill,
         stroke: stroke,
         strokeWidth: strokeWidth,
@@ -215,7 +249,11 @@ class MapPainter extends CustomPainter {
     this.highlight,
     this.roadScale = 1,
     this.background = Tokens.mapLand,
+    this.level = 16,
   });
+
+  /// Zoom level shown (overview map), passed on to the features.
+  final int level;
 
   final List<Feature> features;
   final ColorResolver resolve;
@@ -245,10 +283,17 @@ class MapPainter extends CustomPainter {
     );
     canvas.scale(s);
 
-    final ctx = DrawCtx(resolve, roadScale: roadScale);
+    final ctx =
+        DrawCtx(resolve, roadScale: roadScale, unitsPerPx: 1 / s, level: level);
+    // the part of the map on screen, for skipping off-screen features
+    final w = size.width / s, h = size.height / s;
+    final visible = Rect.fromLTWH(viewBox.left - (w - viewBox.width) / 2,
+        viewBox.top - (h - viewBox.height) / 2, w, h);
     final dimPaint = Paint()
       ..color = const Color(0xFF000000).withValues(alpha: dimOpacity);
     for (final f in features) {
+      final b = f.bounds;
+      if (b != null && !b.overlaps(visible)) continue;
       final dim =
           highlight != null && f.keys.isNotEmpty && !f.keys.contains(highlight);
       if (dim) {
@@ -269,5 +314,6 @@ class MapPainter extends CustomPainter {
       old.highlight != highlight ||
       old.roadScale != roadScale ||
       old.features != features ||
-      old.background != background;
+      old.background != background ||
+      old.level != level;
 }

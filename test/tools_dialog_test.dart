@@ -74,10 +74,11 @@ void main() {
     expect(style.colorOf(2, 'water'), rgb(0x405060));
     await tester.tap(k('tools-close'));
     await tester.pumpAndSettle();
-    // the panel behind shows the imported value
-    expect(find.descendant(of: k('hex-1-land'), matching: find.text('#102030')),
+    // the Colors card shows the imported value
+    await tester.tap(k('ruler-tick-1'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: k('hex-1.land'), matching: find.text('#102030')),
         findsOneWidget);
-    expect(previewPainter(tester, 1).resolve('land'), rgb(0x102030));
   }, variant: desktop);
 
   testWidgets('Import XML reports invalid files and cancelling does nothing',
@@ -101,10 +102,9 @@ void main() {
   testWidgets('Save XML writes the edited colours', (tester) async {
     final files = FakeFiles();
     final style = await pumpApp(tester, size: desktopSize, files: files);
-    await tester.enterText(k('hex-1-land'), '#a1b2c3');
+    style.setColor(1, 'land', rgb(0xA1B2C3));
     await tester.pump();
     expect(style.dirty, isTrue);
-    FocusManager.instance.primaryFocus!.unfocus();
     await open(tester);
 
     files.cancelSave = true;

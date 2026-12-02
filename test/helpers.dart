@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:osm_editor/app.dart';
 import 'package:osm_editor/io/file_service.dart';
+import 'package:osm_editor/state/pin_controller.dart';
 import 'package:osm_editor/state/style_controller.dart';
 import 'package:osm_editor/widgets/previews/map_draw.dart';
 
@@ -40,11 +41,13 @@ Future<StyleController> pumpApp(
   WidgetTester tester, {
   required Size size,
   StyleController? style,
+  PinController? pins,
   FakeFiles? files,
 }) async {
   await setScreen(tester, size);
   final s = style ?? StyleController();
-  await tester.pumpWidget(OsmEditorApp(style: s, fileService: files ?? FakeFiles()));
+  await tester.pumpWidget(OsmEditorApp(
+      style: s, pins: pins, fileService: files ?? FakeFiles()));
   await tester.pumpAndSettle();
   return s;
 }

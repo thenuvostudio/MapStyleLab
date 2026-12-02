@@ -65,6 +65,7 @@ class ColorRow extends StatefulWidget {
     this.interactive = true,
     this.swatchKey,
     this.hexKey,
+    this.hexOpensPicker = false,
   });
 
   final String label;
@@ -81,6 +82,10 @@ class ColorRow extends StatefulWidget {
   final bool interactive;
   final Key? swatchKey;
   final Key? hexKey;
+
+  /// Desktop edit side: clicking the hex code opens the colour picker (like
+  /// the swatch) instead of being a text field.
+  final bool hexOpensPicker;
 
   @override
   State<ColorRow> createState() => _ColorRowState();
@@ -185,6 +190,13 @@ class _ColorRowState extends State<ColorRow> {
     );
   }
 
+  void _openPicker(BuildContext context) => pickColor(
+        context,
+        label: widget.label,
+        initial: widget.color,
+        onChanged: widget.onChanged,
+      );
+
   Widget _swatch(BuildContext context) {
     final dot = Container(
       key: widget.swatchKey,
@@ -208,12 +220,7 @@ class _ColorRowState extends State<ColorRow> {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => pickColor(
-            context,
-            label: widget.label,
-            initial: widget.color,
-            onChanged: widget.onChanged,
-          ),
+          onTap: () => _openPicker(context),
           child: Padding(padding: const EdgeInsets.all(2), child: dot),
         ),
       ),
@@ -232,6 +239,30 @@ class _ColorRowState extends State<ColorRow> {
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: c, width: w),
         );
+    if (widget.interactive && widget.hexOpensPicker) {
+      return Semantics(
+        button: true,
+        label: '${widget.label} hex value, pick a colour',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: widget.hexKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _openPicker(context),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Tokens.cream(_hover ? 0.24 : 0.14),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Tokens.cream(0.3)),
+              ),
+              child: Text(colorToHex(widget.color), style: style, maxLines: 1),
+            ),
+          ),
+        ),
+      );
+    }
     if (!widget.interactive) {
       return Container(
         alignment: Alignment.centerLeft,

@@ -23,48 +23,42 @@ final desktop = TargetPlatformVariant.only(TargetPlatform.macOS);
 final mobile = TargetPlatformVariant.only(TargetPlatform.android);
 
 void main() {
-  testWidgets('panels hidden at rest stay built, ready for the next turn',
+  testWidgets('desktop: at rest only the front card is drawn; the other stays built',
       (tester) async {
     await pumpApp(tester, size: desktopSize);
-
-    // panel 17 is one step left of the front: hidden, but already built
-    expect(k('panel-17'), findsNothing);
-    expect(built('panel-17'), findsOneWidget);
-    // one step beyond the painted range on the right is built too
-    expect(k('panel-5'), findsNothing);
-    expect(built('panel-5'), findsOneWidget);
-    // far-away panels are not
-    expect(built('panel-9'), findsNothing);
+    expect(k('card-pins'), findsOneWidget);
+    expect(k('card-colors'), findsNothing);
+    expect(built('card-colors'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
-    expect(k('panel-1'), findsNothing);
-    expect(built('panel-1'), findsOneWidget);
-    expect(built('panel-6'), findsOneWidget);
+    expect(k('card-pins'), findsNothing);
+    expect(built('card-pins'), findsOneWidget);
+    expect(k('card-colors'), findsOneWidget);
   }, variant: desktop);
 
-  testWidgets('only the front panel at rest is live; a turn uses pictures',
+  testWidgets('desktop: only the front card at rest is live; a turn uses pictures',
       (tester) async {
     await pumpApp(tester, size: desktopSize);
-    expect(isPicture(tester, 'panel-1'), isFalse);
-    expect(isPicture(tester, 'panel-2'), isTrue);
-    expect(isPicture(tester, 'panel-17'), isTrue);
-    expect(isPicture(tester, 'mirror-panel-17'), isTrue);
+    expect(isPicture(tester, 'card-pins'), isFalse);
+    expect(isPicture(tester, 'card-colors'), isTrue);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(isPicture(tester, 'panel-1'), isTrue);
-    expect(isPicture(tester, 'panel-2'), isTrue);
+    expect(isPicture(tester, 'card-pins'), isTrue);
+    expect(isPicture(tester, 'card-colors'), isTrue);
 
     await tester.pumpAndSettle();
-    expect(isPicture(tester, 'panel-2'), isFalse);
-    expect(isPicture(tester, 'panel-1'), isTrue);
+    expect(isPicture(tester, 'card-colors'), isFalse);
+    expect(isPicture(tester, 'card-pins'), isTrue);
     expect(tester.takeException(), isNull);
   }, variant: desktop);
 
   testWidgets('the front panel is editable again after a turn', (tester) async {
-    final style = await pumpApp(tester, size: desktopSize);
+    final style = await pumpApp(tester, size: const Size(1200, 800));
+    home(tester).cylinder.jumpTo(1);
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
@@ -74,7 +68,7 @@ void main() {
     await tester.pump();
     expect(style.colorOf(1, 'land'), rgb(0x112233));
     expect(previewPainter(tester, 1).resolve('land'), rgb(0x112233));
-  }, variant: desktop);
+  }, variant: mobile);
 
   testWidgets('mobile: the front panel is live, the rest are pictures',
       (tester) async {

@@ -7,11 +7,14 @@ import 'package:provider/provider.dart';
 
 import 'data/categories.dart';
 import 'io/file_service.dart';
+import 'state/pin_controller.dart';
 import 'state/style_controller.dart';
 import 'theme/tokens.dart';
 import 'widgets/background.dart';
 import 'widgets/category_panel.dart';
 import 'widgets/cylinder.dart';
+import 'widgets/desktop_editor.dart';
+import 'widgets/edit_cards.dart';
 import 'widgets/flat_icon.dart';
 import 'widgets/glass_panel.dart';
 import 'widgets/overview_map.dart';
@@ -19,10 +22,11 @@ import 'widgets/title_bar.dart';
 import 'widgets/tools_dialog.dart';
 
 class OsmEditorApp extends StatelessWidget {
-  const OsmEditorApp({super.key, this.style, this.fileService});
+  const OsmEditorApp({super.key, this.style, this.pins, this.fileService});
 
   /// Injectable for tests; created internally when null.
   final StyleController? style;
+  final PinController? pins;
   final FileService? fileService;
 
   @override
@@ -34,6 +38,10 @@ class OsmEditorApp extends StatelessWidget {
         else
           ChangeNotifierProvider<StyleController>(
               create: (_) => StyleController()),
+        if (pins != null)
+          ChangeNotifierProvider<PinController>.value(value: pins!)
+        else
+          ChangeNotifierProvider<PinController>(create: (_) => PinController()),
         Provider<FileService>.value(
             value: fileService ?? const PlatformFileService()),
       ],
@@ -88,18 +96,27 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   bool? _mobile;
   bool _routeIsCurrent = true;
-  bool _showPrev = false;
-  bool _showNext = false;
-  bool _peekHover = false;
+  bool _advanced = false;
 
-  // panel widgets, rebuilt only when the layout or corner radius changes
+  // panel widgets, rebuilt only when the layout, the corner radius or the
+  // Advanced settings toggle changes
   double? _facesRadius;
   bool? _facesMobile;
+  bool? _facesAdvanced;
   List<Widget> _faces = const [];
-  List<Widget> _mirrorFaces = const [];
 
   /// True when the mobile layout (overview as panel 0) is showing.
   bool get isMobile => _mobile ?? false;
+
+  /// Desktop: true while Advanced settings is on.
+  bool get advanced => _advanced;
+
+  void toggleAdvanced() => setState(() => _advanced = !_advanced);
+
+  /// Desktop: the edit cards don't loop (Pins, Colors).
+  void _turn(int delta) => isMobile
+      ? cylinder.go(delta)
+      : cylinder.goTo(cylinder.index + delta);
 
   @override
   void initState() {
@@ -130,12 +147,12 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyA) {
-      cylinder.go(-1);
+      _turn(-1);
       return true;
     }
     if (key == LogicalKeyboardKey.arrowRight ||
         key == LogicalKeyboardKey.keyD) {
-      cylinder.go(1);
+      _turn(1);
       return true;
     }
     return false;
@@ -147,55 +164,45 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (_mobile == mobile) return;
     final wasMobile = _mobile;
     _mobile = mobile;
-    final count = categories.length + (mobile ? 1 : 0);
-    // keep the same category in front when the layout switches
-    var panel = cylinder.current;
-    if (wasMobile == false && mobile) panel += 1;
-    if (wasMobile == true && !mobile) panel = math.max(0, panel - 1);
-    if (wasMobile == null) panel = 0;
-    cylinder.jumpTo(panel, count: count);
+    // mobile: the overview + the 17 category panels; desktop: Pins, Colors
+    final count = mobile ? categories.length + 1 : 2;
+    // the two layouts have different panels: start at the first one
+    if (wasMobile != mobile) cylinder.jumpTo(0, count: count);
   }
 
   void _syncFaces(bool mobile, double radius) {
-    if (_facesMobile == mobile && _facesRadius == radius) return;
+    if (_facesMobile == mobile &&
+        _facesRadius == radius &&
+        (mobile || _facesAdvanced == _advanced)) {
+      return;
+    }
     _facesMobile = mobile;
     _facesRadius = radius;
-    _faces = [
-      if (mobile)
-        _OverviewFrame(
-          key: const ValueKey('overview-face'),
-          radius: radius,
-          shadow: OuterShadow.panel,
-          child: const OverviewMap(key: ValueKey('overview-map'), mobile: true),
-        ),
-      for (final cat in categories)
-        CategoryPanel(
-            key: ValueKey('panel-${cat.num}'), category: cat, radius: radius),
-    ];
-    _mirrorFaces = mobile
-        ? const []
-        : [
+    _facesAdvanced = _advanced;
+    _faces = mobile
+        ? [
+            _OverviewFrame(
+              key: const ValueKey('overview-face'),
+              radius: radius,
+              shadow: OuterShadow.panel,
+              child: const OverviewMap(
+                  key: ValueKey('overview-map'), mobile: true),
+            ),
             for (final cat in categories)
               CategoryPanel(
-                key: ValueKey('mirror-panel-${cat.num}'),
-                category: cat,
-                radius: radius,
-                interactive: false,
-              ),
+                  key: ValueKey('panel-${cat.num}'),
+                  category: cat,
+                  radius: radius),
+          ]
+        : [
+            PinsCard(
+                key: ValueKey(_advanced ? 'card-pins-advanced' : 'card-pins'),
+                advanced: _advanced),
+            ColorsCard(
+                key: ValueKey(
+                    _advanced ? 'card-colors-advanced' : 'card-colors'),
+                advanced: _advanced),
           ];
-  }
-
-  void _onHover(Offset position, double width, bool mobile) {
-    // arrows fade in only when the cursor nears that side (desktop)
-    final x = position.dx / width;
-    final prev = !mobile && x < 0.08;
-    final next = !mobile && x > 1 - 0.22;
-    if (prev != _showPrev || next != _showNext) {
-      setState(() {
-        _showPrev = prev;
-        _showNext = next;
-      });
-    }
   }
 
   @override
@@ -212,27 +219,27 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _syncLayout(mobile);
         _syncFaces(mobile, radius);
 
-        return MouseRegion(
-          onExit: (_) {
-            if (_showPrev || _showNext) {
-              setState(() => _showPrev = _showNext = false);
-            }
-          },
-          child: Listener(
-            onPointerHover: (e) => _onHover(e.position, size.width, mobile),
-            child: DefaultTextStyle.merge(
-              style: const TextStyle(color: Tokens.fg),
-              child: Stack(
-                fit: StackFit.expand,
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  const EarthBackground(),
-                  ...mobile
-                      ? _mobileLayers(size, radius)
-                      : _desktopLayers(size, radius),
-                ],
-              ),
-            ),
+        return DefaultTextStyle.merge(
+          style: const TextStyle(color: Tokens.fg),
+          child: Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.hardEdge,
+            children: [
+              const EarthBackground(),
+              if (mobile)
+                ..._mobileLayers(size, radius)
+              else
+                Positioned.fill(
+                  child: DesktopEditor(
+                    key: const ValueKey('desktop-editor'),
+                    cylinder: cylinder,
+                    faces: _faces,
+                    advanced: _advanced,
+                    onToggleAdvanced: toggleAdvanced,
+                    onOpenTools: _openTools,
+                  ),
+                ),
+            ],
           ),
         );
       }),
@@ -311,153 +318,6 @@ class HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     ];
   }
 
-  // --------------------------------------------------------------- desktop
-
-  List<Widget> _desktopLayers(Size size, double radius) {
-    final style = context.read<StyleController>();
-    final W = size.width, H = size.height;
-    final ovLeft = 0.07 * W, ovW = 0.39 * W, gap = 0.01 * W;
-    final top = 0.05 * H, faceH = 0.90 * H;
-    final faceW = math.min(0.34 * W, 0.62 * H);
-    // The clip edge sits 64 px under the opaque overview, so panels swiped
-    // to the left slide behind it instead of being cut off in the gap.
-    const tuck = 64.0;
-    final stageLeft = ovLeft + tuck;
-    final persp = _perspective(size);
-
-    return [
-      // Left peek: a mirror of the cylinder, viewed as if its front panel
-      // sat where the overview starts. Only the strip left of the overview
-      // (plus 64 px under it) is visible.
-      Positioned(
-        left: 0,
-        top: 0,
-        bottom: 0,
-        width: stageLeft,
-        child: ClipRect(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => setState(() => _peekHover = true),
-            onExit: (_) => setState(() => _peekHover = false),
-            child: GestureDetector(
-              key: const ValueKey('left-peek'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => cylinder.go(-1),
-              child: ExcludeSemantics(
-                child: CylinderView(
-                  controller: cylinder,
-                  faces: _mirrorFaces,
-                  faceRect: Rect.fromLTWH(ovLeft, top, faceW, faceH),
-                  perspective: persp,
-                  mirror: true,
-                  mirrorOpacity: _peekHover ? 0.72 : 0.6,
-                  contentChanges: style,
-                  faceVersion: (i) =>
-                      style.categorySignature(categories[i].num),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-
-      // The real cylinder, right of the overview.
-      Positioned(
-        left: stageLeft,
-        top: 0,
-        right: 0,
-        bottom: 0,
-        child: ClipRect(
-          child: CylinderGestures(
-            controller: cylinder,
-            faceWidth: faceW,
-            child: CylinderView(
-              controller: cylinder,
-              faces: _faces,
-              faceRect: Rect.fromLTWH(
-                  ovLeft + ovW + gap - stageLeft, top, faceW, faceH),
-              perspective: persp,
-              hideLeftAtRest: true,
-              bleed: _panelBleed,
-              contentChanges: style,
-              faceVersion: (i) => style.categorySignature(categories[i].num),
-            ),
-          ),
-        ),
-      ),
-
-      // Fixed overview map; never rotates.
-      Positioned(
-        left: ovLeft,
-        top: top,
-        width: ovW,
-        height: faceH,
-        child: _OverviewFrame(
-          key: const ValueKey('overview-fixed'),
-          radius: radius,
-          shadow: OuterShadow.overview,
-          child:
-              const OverviewMap(key: ValueKey('overview-map'), mobile: false),
-        ),
-      ),
-
-      ..._chrome(size, false),
-
-      // Prev / next arrows, shown only when the cursor nears that edge.
-      _arrow(
-        key: const ValueKey('prev-arrow'),
-        left: 4,
-        show: _showPrev,
-        paths: IconPaths.chevronLeft,
-        label: 'Previous',
-        onPressed: () => cylinder.go(-1),
-      ),
-      _arrow(
-        key: const ValueKey('next-arrow'),
-        right: 16,
-        show: _showNext,
-        paths: IconPaths.chevronRight,
-        label: 'Next',
-        onPressed: () => cylinder.go(1),
-      ),
-    ];
-  }
-
-  Widget _arrow({
-    required Key key,
-    double? left,
-    double? right,
-    required bool show,
-    required List<String> paths,
-    required String label,
-    required VoidCallback onPressed,
-  }) {
-    return Positioned(
-      left: left,
-      right: right,
-      top: 0,
-      bottom: 0,
-      child: Center(
-        child: IgnorePointer(
-          ignoring: !show,
-          child: AnimatedOpacity(
-            opacity: show ? 1 : 0,
-            duration: const Duration(milliseconds: 250),
-            child: FlatIconButton(
-              key: key,
-              paths: paths,
-              semanticLabel: label,
-              iconSize: 34,
-              width: 56,
-              height: 72,
-              strokeWidth: 3.6,
-              onPressed: onPressed,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Opaque rounded frame around the overview map.

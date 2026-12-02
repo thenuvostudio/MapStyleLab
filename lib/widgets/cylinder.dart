@@ -12,18 +12,25 @@ class CylinderGeometry {
     required this.count,
     required this.faceWidth,
     required this.perspective,
+    this.fixedStepDeg,
   });
 
   final int count;
   final double faceWidth;
   final double perspective;
 
-  double get stepDeg => 360 / count;
-  double get stepRad => 2 * math.pi / count;
+  /// Angle between neighbouring panels; by default the panels go all the
+  /// way round (360 / count). The desktop edit side has only two panels and
+  /// sets a fixed, narrower angle so they sit side by side on the surface.
+  final double? fixedStepDeg;
 
-  /// R = (w / 2) / tan(π / N) + 0.05·w (the extra 5 % is the neighbour gap).
+  double get stepDeg => fixedStepDeg ?? 360 / count;
+  double get stepRad => stepDeg * math.pi / 180;
+
+  /// R = (w / 2) / tan(step / 2) + 0.05·w (the extra 5 % is the neighbour
+  /// gap).
   double get radius =>
-      (faceWidth / 2) / math.tan(math.pi / count) + 0.05 * faceWidth;
+      (faceWidth / 2) / math.tan(stepRad / 2) + 0.05 * faceWidth;
 
   /// Transform of the panel that is [rel] steps away from the front
   /// (positive = to the right), relative to the front panel's centre:
@@ -92,6 +99,14 @@ class CylinderController extends ChangeNotifier {
 
   void go(int delta) {
     _index += delta;
+    _snap();
+  }
+
+  /// Turns to [panel] (0 … count - 1) without looping round.
+  void goTo(int panel) {
+    final target = panel.clamp(0, _count - 1);
+    if (target == _index && !_anim.isAnimating) return;
+    _index = target;
     _snap();
   }
 
@@ -164,9 +179,18 @@ class CylinderView extends StatefulWidget {
     this.bleed = 0,
     this.contentChanges,
     this.faceVersion,
+    this.stepDeg,
+    this.frontOnlyAtRest = false,
   });
 
   final CylinderController controller;
+
+  /// Desktop edit side: at rest only the front panel is drawn (it fills the
+  /// side); the neighbours show only while the cylinder turns.
+  final bool frontOnlyAtRest;
+
+  /// See [CylinderGeometry.fixedStepDeg].
+  final double? stepDeg;
   final List<Widget> faces;
 
   /// Where the front panel sits (also the perspective origin).
@@ -288,7 +312,8 @@ class _CylinderViewState extends State<CylinderView> {
         final geo = CylinderGeometry(
             count: n,
             faceWidth: widget.faceRect.width,
-            perspective: widget.perspective);
+            perspective: widget.perspective,
+            fixedStepDeg: widget.stepDeg);
         final pos = controller.position;
         final front = controller.front;
         final moving = controller.moving;
@@ -306,6 +331,9 @@ class _CylinderViewState extends State<CylinderView> {
           var painted = rel.abs() <= CylinderView.buildRange;
           if (mirror && rel > 0.6) painted = false;
           if (widget.hideLeftAtRest && !moving && rel < -0.5) painted = false;
+          if (widget.frontOnlyAtRest && !moving && rel.abs() > 0.5) {
+            painted = false;
+          }
           // at rest the peek copy of the front panel lies wholly under the
           // overview map
           if (mirror && !moving && rel > -0.5) painted = false;

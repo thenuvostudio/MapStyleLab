@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import 'map_draw.dart';
+import 'map_pins.dart';
+import 'region_features.dart';
 
 /// The overview map: one sample town combining every category, styled with
 /// all categories' colours (standard variant). Colour keys are
@@ -14,7 +16,36 @@ import 'map_draw.dart';
 const double overviewWidth = 400;
 const double overviewHeight = 560;
 
-final List<Feature> overviewFeatures = List.unmodifiable(_build());
+/// Everything except the pins: the town, with the generated land around it
+/// (see region_features.dart) so zooming out shows more map.
+final List<Feature> overviewBaseFeatures = List.unmodifiable(() {
+  final town = _build();
+  return [
+    town.first, // land, under everything
+    ...region.under,
+    ...town.skip(1),
+    ...region.over,
+  ];
+}());
+
+/// Every pin on the map: the town's, then the generated ones around it.
+/// The overview map shows each one only from its type's zoom level.
+final List<MapPin> overviewPins = List.unmodifiable([
+  MapPin('amenity=cafe', const Offset(242, 222), 'Café Nord'),
+  MapPin('shop=supermarket', const Offset(340, 186), 'Market'),
+  MapPin('historic=monument', const Offset(96, 318), 'St Mary'),
+  MapPin('amenity=library', const Offset(320, 316), 'Library'),
+  MapPin('tourism=hotel', const Offset(150, 440), 'Hotel Rex'),
+  MapPin('marker', const Offset(60, 470), 'Start'),
+  MapPin('marker', const Offset(330, 161), 'Finish'),
+  ...region.pins,
+]);
+
+/// The whole map with every pin shown.
+final List<Feature> overviewFeatures = List.unmodifiable([
+  ...overviewBaseFeatures,
+  for (final p in overviewPins) ...[p.icon, p.label],
+]);
 
 String _c(int n, String key) => '$n.$key';
 
@@ -26,8 +57,15 @@ Feature _box(int n, String key, double x, double y, double w, double h,
 /// Road: casing (category 9) + fill (category 8).
 List<Feature> _road(String cls, String d, double w) => [
       shape(const {}, d,
-          stroke: _c(9, 'c-$cls'), strokeWidth: w + 3, round: true),
-      shape(const {}, d, stroke: _c(8, cls), strokeWidth: w, round: true),
+          stroke: _c(9, 'c-$cls'),
+          strokeWidth: w + 3,
+          round: true,
+          minPx: (roadMinPx[cls] ?? 1) + 1.2),
+      shape(const {}, d,
+          stroke: _c(8, cls),
+          strokeWidth: w,
+          round: true,
+          minPx: roadMinPx[cls] ?? 1),
     ];
 
 Feature _text(double x, double y, String str, double size, Object fill,
@@ -56,23 +94,16 @@ List<Feature> _buildings(List<List<int>> pts, [double w = 16, double h = 12]) =>
 Feature _typed(String key, Path path) => shapePath(const {}, path,
     fill: _c(4, key), stroke: _c(4, 'building-outline'), strokeWidth: .8);
 
-List<Feature> _poi(String key, double x, double y, String name) => [
-      shapePath(const {}, circlePath(x, y, 6.5), fill: _c(14, key)),
-      label(const {}, x, y + 2.8, name[0], 7.5, white,
-          halo: null, weight: FontWeight.w700),
-      _text(x, y + 16, name, 8.5, _c(14, key), _c(14, '$key-h'),
-          weight: FontWeight.w600),
-    ];
-
 List<Feature> _build() {
   const route = 'M60 470 L60 362 L196 358 L196 158 L330 161';
   return [
     // 1 land & background
-    shapePath(const {}, rectPath(-2000, -2000, 4400, 4600),
+    shapePath(const {}, Path()..addRect(regionBounds.inflate(2000)),
         fill: _c(1, 'land')),
     shape(const {}, 'M-400 64 L180 64 L180 142 L-400 142Z',
         fill: _c(1, 'residential')),
-    shape(const {}, 'M-400 486 L800 486 L800 1200 L-400 1200Z',
+    // (south of y 600 the generated suburbs take over)
+    shape(const {}, 'M-400 486 L800 486 L800 600 L-400 600Z',
         fill: _c(1, 'rural')),
 
     // 5 land use
@@ -172,9 +203,9 @@ List<Feature> _build() {
 
     // 11 rail & transit
     shape(const {}, 'M371 -400 L371 1200',
-        stroke: _c(11, 'rail'), strokeWidth: 4),
+        stroke: _c(11, 'rail'), strokeWidth: 4, minPx: 2),
     shape(const {}, 'M371 -400 L371 1200',
-        stroke: white, strokeWidth: 2, dash: const [8, 8]),
+        stroke: white, strokeWidth: 2, dash: const [8, 8], minLevel: 13),
     shape(const {}, 'M-400 400 L800 400',
         stroke: _c(11, 'line-1'),
         strokeWidth: 2.5,
@@ -200,18 +231,7 @@ List<Feature> _build() {
     shape(const {}, route, stroke: white, strokeWidth: 7, roundJoin: true),
     shape(const {}, route,
         stroke: _c(17, 'route'), strokeWidth: 4.5, roundJoin: true),
-    for (final p in const [
-      [60, 470], [330, 161]
-    ]) ...[
-      shape(
-          const {},
-          'M${p[0]} ${p[1]} c-7 -9 -9 -14 -9 -18 a9 9 0 0 1 18 0 '
-          'c0 4 -2 9 -9 18Z',
-          fill: _c(17, 'marker'),
-          stroke: white,
-          strokeWidth: 1.5),
-      shapePath(const {}, circlePath(p[0] + 0.0, p[1] - 18.0, 3), fill: white),
-    ],
+    // markers: see overviewPinFeatures
 
     // 12 road labels
     _text(300, 48, 'M4', 11, _c(12, 'rl-motorway'), _c(12, 'rl-halo'),
@@ -242,11 +262,6 @@ List<Feature> _build() {
     _text(22, 196, 'Oak Wood', 8.5, _c(13, 'pl-wood'), white, italic: true),
     _text(282, 318, 'St Mary School', 7.5, _c(13, 'pl-building'), white),
 
-    // 14 POIs
-    ..._poi('poi-food', 242, 222, 'Café Nord'),
-    ..._poi('poi-shop', 340, 186, 'Market'),
-    ..._poi('poi-historic', 96, 318, 'St Mary'),
-    ..._poi('poi-amenity', 320, 316, 'Library'),
-    ..._poi('poi-accom', 150, 440, 'Hotel Rex'),
+    // 14 POIs: see overviewPinFeatures
   ];
 }

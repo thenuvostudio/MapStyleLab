@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop Layout Mockup</title>
+<style>
+:root{
+  /* lib/theme/tokens.dart */
+  --umber:#4a3324; --warmBrown:#8a6a4a; --icon:rgba(236,234,240,.78); --iconShadow:rgba(40,25,15,.35); --panelShadow:rgba(50,30,15,.35); --fg:#fffaf2; --soft:rgba(255,250,240,.72); --faint:rgba(255,250,240,.38);
+  --terracotta:#c97b4a; --sand:#d8c3a0; --olive:#6f7a48; --clay:#b5653a; --moss:#4f5b35;
+  --land:#f2efe9; --line:rgba(255,250,240,.16);
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:radial-gradient(circle at 18% 22%,var(--terracotta),transparent 38%),radial-gradient(circle at 82% 18%,var(--sand),transparent 34%),radial-gradient(circle at 75% 80%,var(--olive),transparent 40%),radial-gradient(circle at 25% 85%,var(--clay),transparent 36%),radial-gradient(circle at 50% 50%,var(--warmBrown),transparent 60%),linear-gradient(135deg,var(--umber),var(--moss));color:var(--fg);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+/* app frame */
+.app{display:flex;height:100vh;width:100vw}
+.left{position:relative;flex:0 0 var(--split,40%);min-width:280px;background:var(--land);overflow:hidden}
+.splitter{flex:0 0 8px;cursor:col-resize;background:transparent;position:relative;z-index:5}
+.splitter::after{content:"";position:absolute;left:3px;top:50%;width:2px;height:44px;margin-top:-22px;border-radius:2px;background:var(--faint)}
+.splitter:hover::after,.splitter.drag::after{background:var(--fg)}
+.right{flex:1;display:flex;min-width:320px;position:relative}
+
+/* title + top-right */
+.title{position:absolute;left:16px;top:12px;z-index:6;font-weight:800;letter-spacing:.05em;font-size:19px;color:rgba(91,70,54,.55);text-shadow:0 1px 0 rgba(255,255,255,.5)}
+.topright{position:absolute;right:12px;top:10px;z-index:8;display:flex;gap:4px}
+.ib{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--icon);filter:drop-shadow(0 2px 3px var(--iconShadow));transition:color .2s,background .2s}
+.ib:hover{color:#fff;filter:drop-shadow(0 0 4px rgba(255,250,240,.55)) drop-shadow(0 2px 3px var(--iconShadow))}
+.ib.adv.on{color:#fff;background:rgba(255,250,240,.18);box-shadow:inset 0 0 0 1px rgba(255,250,240,.45);filter:drop-shadow(0 0 4px rgba(255,250,240,.55))}
+.ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ib.adv{position:relative}
+.ib.adv::after{content:"Advanced settings";position:absolute;right:0;top:44px;white-space:nowrap;font-size:11px;background:#000a;padding:3px 7px;border-radius:5px;opacity:0;pointer-events:none;transition:.15s}
+.ib.adv:hover::after{opacity:1}
+.ib.adv.on::after{content:"Advanced settings: on"}
+
+/* map */
+#map{position:absolute;inset:0;width:100%;height:100%}
+/* zoom control: left edge, vertically centred; buttons styled like the top-right icons (.ib) */
+.zoom{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:6;display:flex;flex-direction:column;align-items:center;gap:0;padding:2px;
+  border-radius:12px;background:rgba(50,30,15,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,250,240,.18);transition:background .2s}
+.zoom:hover{background:rgba(50,30,15,.55)}
+.zoom span{position:relative;font-size:11px;font-weight:700;color:var(--icon);text-shadow:0 1px 3px rgba(40,25,15,.6);padding:2px 0;cursor:default}
+.zoom span::after{content:"Adjust map zoom level";position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);white-space:nowrap;
+  font-size:11px;font-weight:400;text-shadow:none;color:#fff;background:#000a;padding:3px 7px;border-radius:5px;opacity:0;pointer-events:none;transition:opacity .15s}
+.zoom span:hover::after{opacity:1}
+
+/* stage + full-bleed card */
+.stage{position:relative;flex:1;overflow:hidden;perspective:1600px;background:transparent}
+.drum{position:absolute;inset:0;transform-style:preserve-3d}
+/* GlassPanel: tint at 55 % → 22 % alpha, 150°, cream top highlight; border only while turning (full-bleed at rest) */
+.card{position:absolute;inset:0;display:flex;flex-direction:column;color:var(--fg);border:1px solid transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:border-radius .2s}
+.drum.turning .card{border-radius:20px;box-shadow:0 20px 50px var(--panelShadow);border-color:rgba(255,250,240,.45)}
+.card .head{padding:62px 28px 14px}
+.eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.card h2{font-size:22px;margin:4px 0 4px}
+.card p.desc{color:var(--soft);font-size:13px;max-width:52ch}
+.card .body{flex:1;overflow:auto;padding:4px 28px 80px}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px;margin:0 -10px 2px;border-radius:10px}
+.row:hover{background:rgba(255,250,240,.1)}
+.row .name{flex:1}
+.sw{width:28px;height:28px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,250,240,.55),0 2px 6px rgba(40,25,15,.3)}
+.hex,.sw[data-pick]{cursor:pointer}
+.hex:hover{background:rgba(255,250,240,.24)}
+.hex{color:inherit;font-family:Menlo,"SF Mono",Consolas,monospace;font-size:13px;padding:5px 8px;border-radius:8px;background:rgba(255,250,240,.14);border:1px solid rgba(255,250,240,.3);min-width:84px;text-align:center}
+.grp{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);margin:18px 0 2px}
+.toggle{width:40px;height:22px;border-radius:12px;background:rgba(60,40,25,.22);box-shadow:inset 0 0 0 1px rgba(255,250,240,.18);position:relative;transition:.2s;flex:none}
+.toggle::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--fg);transition:.2s}
+.toggle.on{background:rgba(255,250,240,.24);box-shadow:inset 0 0 0 1px rgba(255,250,240,.45)}
+.toggle.on::after{left:21px}
+.zstep{display:flex;align-items:center;gap:2px;background:rgba(60,40,25,.22);border:1px solid rgba(255,250,240,.18);border-radius:8px;padding:2px}
+.zstep button{width:24px;height:24px;border-radius:6px}
+.zstep button:hover{background:rgba(255,250,240,.15)}
+.zstep span{white-space:nowrap;font-size:12px;min-width:64px;text-align:center;font-family:Menlo,monospace}
+.row.off .name,.row.off .sw{opacity:.4}
+.row.off .zstep{opacity:.35;pointer-events:none}
+.pinmk{width:22px;height:22px;flex:none}
+
+/* ruler — reveal's ruler, along the bottom of the edit side only: endless tape past a fixed glowing needle */
+.ruler{position:absolute;left:0;right:0;bottom:0;height:120px;z-index:7;user-select:none;overflow:hidden;cursor:ew-resize;touch-action:none;
+  transition:height .3s cubic-bezier(.2,.8,.2,1)}
+.ruler.open{height:150px}
+.ruler .rbg{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to top,rgba(50,30,15,.82) 0%,rgba(50,30,15,.62) 32%,rgba(50,30,15,.28) 62%,rgba(50,30,15,0) 100%);
+  backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);
+  -webkit-mask-image:linear-gradient(to top,#000 0%,#000 38%,transparent 100%);mask-image:linear-gradient(to top,#000 0%,#000 38%,transparent 100%)}
+.ruler.open .rbg{background:linear-gradient(to top,rgba(50,30,15,.9) 0%,rgba(50,30,15,.72) 34%,rgba(50,30,15,.32) 66%,rgba(50,30,15,0) 100%)}
+.ruler .rtint{position:absolute;inset:0;pointer-events:none;opacity:.5;transition:background .3s;
+  -webkit-mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.6) 40%,transparent 100%);mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.6) 40%,transparent 100%)}
+.track{position:absolute;left:0;right:0;bottom:0;height:100px;z-index:1;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 8%,#000 92%,transparent 100%);mask-image:linear-gradient(to right,transparent 0,#000 8%,#000 92%,transparent 100%)}
+.needle{position:absolute;left:50%;bottom:0;height:34px;width:2px;margin-left:-1px;background:#fff;z-index:3;pointer-events:none;box-shadow:0 0 12px rgba(255,255,255,.8)}
+.needle::before{content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);border:7px solid transparent;border-bottom-color:#fff}
+.tape{position:absolute;top:0;bottom:0;left:50%;display:flex;align-items:stretch;will-change:transform}
+.tape.anim{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.tick{width:var(--w,150px);flex:none;position:relative;padding:0 10px 40px;display:flex;flex-direction:column-reverse;align-items:center;gap:6px;text-align:center;cursor:pointer}
+.tick::before{content:"";position:absolute;bottom:0;left:50%;width:1px;height:30px;background:rgba(255,255,255,.75)}
+.tick .sw{width:30px;height:6px;border-radius:3px;transition:transform .2s}
+.tick .tx{display:flex;flex-direction:column;align-items:center}
+.tick .lb{font-size:14px;line-height:1.3;opacity:.72;max-width:calc(var(--w,150px) - 20px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tick .ct{font-size:11px;opacity:.5;max-height:0;overflow:hidden;transition:max-height .2s}
+.ruler.open .tick .ct{max-height:16px}
+.tick.sec::before{height:46px;width:2px;background:#fff}
+.tick.sec{padding-bottom:50px} /* label area starts 4px above the 46px section line */
+.tick.sec .lb{padding-bottom:4px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.85}
+.tick.sec .sw{width:14px;height:14px;border-radius:4px}
+.tick.cur .lb{opacity:1;font-weight:700;text-shadow:0 0 14px rgba(255,255,255,.55)}
+.tick.cur .ct{opacity:.95}
+.tick.cur .sw{transform:scale(1.25);box-shadow:0 0 10px rgba(255,255,255,.45)}
+.tick.cur::before{background:#fff;width:3px;margin-left:-1px}
+.tick:hover .lb{opacity:1}
+.card .body{padding-bottom:160px}
+
+/* advanced cards */
+.groupby{display:flex;align-items:center;gap:10px;margin:2px 0 6px;font-size:12px;color:var(--soft)}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:rgba(60,40,25,.22);border:1px solid rgba(255,250,240,.18)}
+.seg button{padding:5px 12px;border-radius:8px;font-size:13px}
+.seg button.on{background:rgba(255,250,240,.24);box-shadow:inset 0 0 0 1px rgba(255,250,240,.45)}
+.zguide{font-size:11.5px;color:var(--soft);margin:0 0 10px}
+.gbox{border-radius:12px;background:rgba(60,40,25,.16);border:1px solid rgba(255,250,240,.16);margin-bottom:8px;overflow:hidden}
+.ghead{display:flex;align-items:center;gap:8px;width:100%;padding:11px 12px;text-align:left}
+.ghead:hover{background:rgba(255,250,240,.08)}
+.chev{width:12px;color:var(--soft);display:inline-block;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.gbox.open .chev{transform:rotate(90deg)}
+.gname{font-weight:700;font-size:14px}
+.gcount{font-size:12px;color:var(--soft);margin-left:auto}
+.ghead{cursor:pointer}
+.eye{width:30px;height:30px;margin:-6px -4px -6px 0;border-radius:8px;display:grid;place-items:center;color:var(--fg);flex:none}
+.eye:hover{background:rgba(255,250,240,.18)}
+.eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.eye.off{color:var(--faint)}
+.gdots{display:flex;gap:3px}.gdots i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,250,240,.5)}
+/* collapse / expand: animate the body height (grid 0fr ↔ 1fr), fade, and turn the chevron */
+.gbody{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .32s cubic-bezier(.2,.8,.2,1),opacity .25s}
+.gbox.open .gbody{grid-template-rows:1fr;opacity:1}
+.gbody>.gin{min-height:0;overflow:hidden;padding:0 12px}
+.gbox.open .gbody>.gin{padding-bottom:10px}
+.gbody>.gin{transition:padding .32s cubic-bezier(.2,.8,.2,1)}
+.bulk{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+.bulk button{font-size:12px;padding:4px 10px;border-radius:8px;background:rgba(255,250,240,.14);border:1px solid rgba(255,250,240,.3)}
+.bulk button:hover{background:rgba(255,250,240,.24)}
+.prow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 10px;margin:0 -10px;border-radius:10px}
+.prow:hover{background:rgba(255,250,240,.1)}
+.prow .pname{flex:1 1 160px;display:flex;align-items:center;gap:8px;font-size:13.5px}
+.prow .pname small{display:block;font-size:11px;color:var(--soft);font-family:Menlo,monospace}
+.prow .steps{display:flex;gap:6px;margin-left:auto}
+.prow .zstep em{font-style:normal;font-size:10.5px;color:var(--soft);padding:0 2px 0 6px}
+.prow .zstep span{min-width:26px}
+.prow.off .pname,.prow.off .steps{opacity:.4}.prow.off .steps{pointer-events:none}
+.search{width:100%;margin:2px 0 10px;padding:9px 12px;border-radius:10px;color:var(--fg);font:inherit;background:rgba(255,250,240,.14);border:1px solid rgba(255,250,240,.3);outline:none}
+.search::placeholder{color:var(--faint)}
+.search:focus{border-color:rgba(255,250,240,.6)}
+/* advanced overlays */
+.ov{position:fixed;inset:0;z-index:30;display:none}
+.ov.show{display:block}
+.ov .scrim{position:absolute;inset:0;background:rgba(20,12,8,.6)}
+.advpanel{position:absolute;inset:40px;background:var(--umber);border-radius:16px;box-shadow:0 20px 60px #0008;display:flex;flex-direction:column;overflow:hidden}
+.advhead{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.advhead h3{flex:1;font-size:17px}
+.advbody{flex:1;overflow:auto;padding:20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.tile{border-radius:12px;padding:12px;min-height:110px;display:flex;flex-direction:column;gap:6px;text-align:left;box-shadow:0 4px 14px #0004;transition:transform .15s}
+.tile:hover{transform:translateY(-2px)}
+.tile small{font-size:11px;opacity:.75}
+.tile .dots{display:flex;gap:3px;margin-top:auto;flex-wrap:wrap}
+.tile .dots i{width:12px;height:12px;border-radius:50%;border:1px solid #fff6}
+.list .lcard{border-radius:12px;padding:16px 18px;margin-bottom:12px}
+.matrix{border-collapse:collapse;width:100%;font-size:12px}
+.matrix th{font-weight:600;color:var(--soft);padding:6px 4px;text-align:center}
+.matrix th:first-child{text-align:left}
+.matrix td{padding:3px}
+.matrix td.cell{width:40px}
+.matrix td.cell div{height:24px;border-radius:5px;background:rgba(60,40,25,.22);box-shadow:inset 0 0 0 1px rgba(255,250,240,.18);cursor:pointer}
+.matrix td.cell.on div{background:var(--c)}
+.matrix td.lbl{white-space:nowrap;padding-right:10px}
+.note{font-size:12px;color:var(--soft);margin-top:10px}
+.badge{font-size:10px;padding:2px 7px;border-radius:10px;background:var(--sand);color:var(--umber);font-weight:700}
+.back{display:none}
+.advmode .back{display:grid}
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <section class="left" id="left">
+    <div class="title">Osm Editor</div>
+    <svg id="map" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid slice"></svg>
+    <div class="zoom"><button class="ib" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><span id="zval">z16</span><button class="ib" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button></div>
+  </section>
+  <div class="splitter" id="splitter" title="Drag to resize"></div>
+  <section class="right" id="right">
+    <div class="topright">
+      <button class="ib adv" id="advBtn" aria-label="Advanced settings" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
+      <button class="ib" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+    <div class="stage" id="stage"></div>
+    <div class="ruler" id="ruler"><div class="rbg"></div><div class="rtint" id="rtint"></div>
+      <div class="track"><div class="needle"></div><div class="tape" id="tape"></div></div></div>
+  </section>
+</div>
+
+<script>
+const T=["#c97b4a","#d8c3a0","#6f7a48","#b5653a","#4f5b35","#cc9948","#8f9a78","#78543a","#a85234","#a09480"];
+// GlassPanel fill: Tokens.panelTints at 55 % → 22 % alpha, 150°
+const glass=c=>{const n=parseInt(c.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;return `linear-gradient(150deg,rgba(${r},${g},${b},.55),rgba(${r},${g},${b},.22))`};
+
+/* ---- pin categories: basic = toggle + min zoom; advanced = category x zoom ---- */
+const pins=[
+ {k:"food",n:"Food & drink",c:"#c77400",on:true,z:15},
+ {k:"shop",n:"Shops",c:"#ac39ac",on:true,z:16},
+ {k:"accom",n:"Accommodation",c:"#0074b8",on:true,z:15},
+ {k:"tourism",n:"Tourism",c:"#734a08",on:true,z:14},
+ {k:"historic",n:"Historic",c:"#6e4b2a",on:false,z:16},
+ {k:"sport",n:"Sport",c:"#0d7f73",on:true,z:17},
+ {k:"amenity",n:"Other amenities",c:"#5c5c5c",on:true,z:17},
+ {k:"marker",n:"My markers",c:"#e8483f",on:true,z:3},
+];
+let zoom=16;
+
+/* basic cards (ruler) */
+const basic=[
+ {sec:"Pins",title:"Pins",desc:"",
+  groups:[["Points of interest",{pins:pins.slice(0,7)}],["My markers",{pins:pins.slice(7)}]]},
+ {sec:"Colors",title:"Colors",desc:"",
+  groups:[["Base map",{colors:[["Land","#f2efe9"],["Water","#aad3df"],["Forest / wood","#add19e"],["Park","#c8facc"],["Buildings","#d9d0c9"]]}],
+          ["Roads & transit",{colors:[["Motorway","#e892a2"],["Primary","#fcd6a4"],["Secondary","#f7fabf"],["Minor roads","#ffffff"],["Rail","#707070"]]}],
+          ["Labels & boundaries",{colors:[["Place labels","#222222"],["Water labels","#4d80b3"],["Admin boundary","#ac46ac"]]}]]},
+];
+const allPinsOf=b=>b.groups.flatMap(([,g])=>g.pins||[]), allColorsOf=b=>b.groups.flatMap(([,g])=>g.colors||[]);
+/* ---- advanced Colors: every colour of the 17 old cards, grouped in one card (from lib/data/categories.dart) ---- */
+const ALL_COLORS=[["Land & background",[["Areas",[["Land background","#f2efe9"],["Residential","#e0dfdf"],["Rural residential","#e9e4d8"]]]]],["Water",[["Fill",[["Water","#aad3df"],["Pier","#f2efe9"]]],["Labels",[["Water label","#4d80b3"],["Label halo","#ffffff"]]]]],["Nature & green areas",[["Woods & parks",[["Forest / wood","#add19e"],["Park","#c8facc"],["Park outline","#8fbf93"],["Nature reserve","#7aa56f"],["Village green","#cdebb0"]]],["Grass & open land",[["Grass","#cdebb0"],["Meadow","#cfeca8"],["Heath","#d6d99f"],["Desert / sand","#f5e9c6"]]],["Cultivated",[["Garden","#cde5b0"],["Farmland","#eef0d5"],["Orchard","#aedfa3"],["Vineyard","#b7dfa0"],["Cemetery","#aacbaf"]]]]],["Buildings",[["General",[["Building","#d9d0c9"],["Building outline","#b8a99c"]]],["By type",[["Industrial","#d4c5c9"],["Residential","#e2d6c6"],["Commercial","#ecc9bd"],["Office","#cfcde0"],["Educational","#ebdca8"],["Hospital","#efc4c4"],["Church","#c9b49f"],["Military","#c3bba6"]]]]],["Land use / zones",[["Business",[["Industrial","#ebdbe8"],["Commercial","#f2dad9"],["Retail","#ffd6d1"],["Garages","#dfddce"],["Port","#d8d3e8"]]],["Public",[["Education campus","#fff1ba"],["Hospital grounds","#f6e3dc"],["Military","#f3d6c6"]]],["Other",[["Construction","#c7c7b4"],["Railway","#e3d8e2"],["Allotments","#c9e1bf"],["Landfill","#b6b592"]]]]],["Leisure & sports",[["Areas",[["Stadium","#c8ecd0"],["Track","#74dcba"],["Pitch","#aae0cb"],["Sports centre","#dffce2"],["Playground","#d4f5d8"],["Golf course","#b5e3b5"],["Theme park","#f0d5e0"],["Resort","#c9ead9"]]]]],["Transport areas",[["Parking",[["Public parking","#eeeeee"],["Private parking","#e8e1d6"],["Customer parking","#e3e8ef"],["Bicycle parking","#e2eee0"]]],["Aviation",[["Aerodrome","#e9e7e2"],["Apron","#dadae0"],["Taxiway","#bbbbcc"],["Terminal","#c8c2d6"]]]]],["Roads (fill)",[["Major roads",[["Motorway","#e892a2"],["Trunk / highway","#f9b29c"],["Primary","#fcd6a4"],["Secondary","#f7fabf"],["Tertiary","#ffffff"]]],["Minor roads",[["Residential","#ffffff"],["Service","#ffffff"],["Driveway","#ffffff"],["Pedestrian","#dddde8"],["Busway","#6699ff"]]],["Planned",[["Construction road","#ffffff"],["Proposed road","#f0e0c8"]]]]],["Road outlines (casing)",[["Casing",[["Motorway","#dc2a67"],["Trunk / highway","#c84e2f"],["Primary","#a06b00"],["Secondary","#707d05"],["Tertiary","#8f8f8f"],["Residential","#bbbbbb"],["Service","#bbbbbb"],["Pedestrian","#999999"]]]]],["Paths & trails",[["Paths",[["Footway","#fa8072"],["Path","#e0705a"],["Cycleway","#2b4cff"],["Bridleway","#2e8b3a"],["Track","#996600"],["Steps","#e8604c"]]],["Hiking difficulty (SAC)",[["T1 \u2013 Hiking","#e6c229"],["T2\u2013T3 \u2013 Mountain hiking","#f17105"],["T4+ \u2013 Alpine","#d11149"]]]]],["Railways & transit",[["Rail & ferry",[["Rail","#707070"],["Subway (default)","#999999"],["Ferry route","#5a7fd6"]]],["Named subway lines",[["Line 1","#e32017"],["Line 2","#ffd300"],["Line 3","#00782a"],["Line 4","#f3a9bb"],["Line 5","#a0a5a9"],["Line 6","#9b0056"],["Line 7","#3a3a3a"],["Line 8","#003688"],["Line 9","#0098d4"],["Line 10","#95cdba"],["Line 11","#00a4a7"],["Line 12","#ee7c0e"],["Line 13","#94b817"]]]]],["Road labels",[["Text",[["Motorway","#7a1f33"],["Trunk / highway","#7a3a24"],["Primary","#5c3d00"],["Secondary","#3f4500"],["Tertiary","#333333"],["Residential","#555555"]]],["Halo",[["Label halo","#ffffff"]]]]],["Place & area labels",[["Places",[["Country","#9e4a9e"],["State","#a776a7"],["City / village","#222222"],["Suburb","#555555"]]],["Areas",[["Building","#665a50"],["Park","#2e7d32"],["Wood","#3d6b35"],["Forest","#2f5a2a"],["Water","#4d80b3"],["Glacier","#5d8fb5"],["Land use","#7a6a58"]]]]],["POI labels",[["Text",[["Food","#c77400"],["Shops","#ac39ac"],["Sport","#0d7f73"],["Craft","#8c5d2e"],["Tourism attraction","#734a08"],["Accommodation","#0074b8"],["Historic","#6e4b2a"],["Other amenities","#5c5c5c"]]],["Halo",[["Food halo","#ffffff"],["Shops halo","#ffffff"],["Sport halo","#ffffff"],["Craft halo","#ffffff"],["Tourism halo","#ffffff"],["Accommodation halo","#ffffff"],["Historic halo","#ffffff"],["Amenities halo","#ffffff"]]]]],["Boundaries",[["Lines & areas",[["Admin boundary (outer)","#8d618b"],["Admin boundary (inner)","#ac46ac"],["National park","#4d9f4d"],["Aboriginal lands","#b08257"],["Border zone","#c9a6c9"]]]]],["Access & route overlays",[["Access",[["Private","#efa9a9"],["Permit","#e8bf87"],["Destination","#9fc6ef"],["Delivery","#b8d08f"]]],["Road info",[["Toll","#f0c23b"],["Lit","#ffe066"],["Not lit","#7d7d7d"]]],["Surface & smoothness",[["Paved","#9b9b9b"],["Unpaved","#b8875a"],["Smooth","#6ab04c"],["Rough","#d9534f"]]]]],["Navigation & app overlays",[["Overlays",[["Route line","#4d7cfe"],["GPX track","#d6336c"],["Ruler","#333333"],["Markers","#e8483f"],["One-way arrows","#6b6b6b"]]]]]];
+let openColorGroups=new Set(["Land & background","Water"]);
+/* ---- advanced Pins: detailed pin types (sub-categories), after osmand-style-editor_v7 ---- */
+const PIN_CATS=[
+ ["food","Food & drink","#c77400",[["Restaurant","amenity=restaurant",16,17],["Café","amenity=cafe",16,17],["Fast food","amenity=fast_food",16,17],["Pub","amenity=pub",17,17],["Bar","amenity=bar",17,18],["Ice cream","amenity=ice_cream",17,18]]],
+ ["big","Big stores","#ac39ac",[["Supermarket","shop=supermarket",15,16],["Mall","shop=mall",14,15],["Department store","shop=department_store",15,16]]],
+ ["grocery","Groceries","#ac39ac",[["Convenience store","shop=convenience",16,17],["Bakery","shop=bakery",17,17],["Butcher","shop=butcher",17,18],["Greengrocer","shop=greengrocer",17,18]]],
+ ["parking","Parking","#4a7fd6",[["Car parking","amenity=parking",15,17],["Bicycle parking","amenity=bicycle_parking",17,18],["EV charging station","amenity=charging_station",15,17],["Disabled parking space","amenity=parking_space",18,19]]],
+ ["road","Road signs & traffic","#5c5c5c",[["Traffic lights","highway=traffic_signals",17,23],["Pedestrian crossing","highway=crossing",18,23],["Speed camera","highway=speed_camera",15,23],["Toll booth / toll gantry","barrier=toll_booth",15,17]]],
+ ["water","Drinking water & toilets","#0074b8",[["Drinking water","amenity=drinking_water",17,18],["Toilets","amenity=toilets",16,18],["Fountain","amenity=fountain",17,18]]],
+ ["tourism","Tourism & lodging","#734a08",[["Hotel","tourism=hotel",15,16],["Museum","tourism=museum",14,15],["Viewpoint","tourism=viewpoint",15,16],["Camp site","tourism=camp_site",14,15]]],
+ ["historic","Historic","#6e4b2a",[["Monument","historic=monument",16,17],["Castle","historic=castle",14,15],["Memorial","historic=memorial",17,18]]],
+];
+const advPins=PIN_CATS.flatMap(([cat,,c,list])=>list.map(([n,tag,pz,nz])=>({id:tag,cat,c,n,tag,pz,nz,on:!(cat==="historic"&&n==="Memorial")})));
+const CAT_NAME=Object.fromEntries(PIN_CATS.map(([k,n])=>[k,n]));
+const ZMIN=10,ZMAX=21;
+let pinGroupBy="cat", openPinGroups=new Set(["food","parking"]);
+const zWhere=z=>({10:"city",11:"city",12:"city",13:"neighbourhood",14:"neighbourhood",15:"district",16:"a few blocks",17:"street"}[z]||"building");
+const zShow=(z,on)=>!on?"off":z>=23?"—":z;
+
+let cur=0, advMode=false, advIdx=0;
+const stage=document.getElementById("stage"), ruler=document.getElementById("ruler");
+
+function pinRows(list){return list.map(p=>`
+  <div class="row ${p.on?"":"off"}" data-pin="${p.k}">
+    <svg class="pinmk" viewBox="0 0 24 24"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z" fill="${p.c}" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>
+    <span class="name">${p.n}</span>
+    <div class="zstep" title="Shows from this zoom level"><button data-z="-1">−</button><span>from z${p.z}</span><button data-z="1">+</button></div>
+    <button class="toggle ${p.on?"on":""}" data-t aria-label="Show ${p.n}"></button>
+  </div>`).join("")}
+function colorRows(cs){return cs.map(([n,c])=>`<div class="row"><button class="sw" data-pick style="background:${c}" aria-label="${n} colour"></button><span class="name">${n}</span><button class="hex" data-pick title="Click to pick a colour">${c.toUpperCase()}</button></div>`).join("")}
+/* clicking the swatch or the hex code opens the colour picker */
+const picker=Object.assign(document.createElement("input"),{type:"color"});
+picker.style.cssText="position:fixed;opacity:0;pointer-events:none;width:1px;height:1px";
+document.body.appendChild(picker);
+let pickRow=null;
+document.addEventListener("click",e=>{const b=e.target.closest("[data-pick]");if(!b)return;
+  pickRow=b.closest(".row");const r=b.getBoundingClientRect();picker.style.left=r.left+"px";picker.style.top=r.bottom+"px";
+  picker.value=pickRow.querySelector(".hex").textContent.trim().toLowerCase().replace(/^#(.)(.)(.)$/,"#$1$1$2$2$3$3");
+  try{picker.showPicker()}catch{picker.click()}});
+picker.addEventListener("input",()=>{if(!pickRow)return;pickRow.querySelector(".sw").style.background=picker.value;pickRow.querySelector(".hex").textContent=picker.value.toUpperCase();});
+
+function cardHTML(b,i){
+  let body="";
+  body=b.groups.map(([t,g])=>`<div class="grp">${t}</div>`+(g.pins?pinRows(g.pins):colorRows(g.colors))).join("");
+  return `<div class="card" style="background:${glass(T[i%T.length])}"><div class="head"><div class="eyebrow">Basic settings</div><h2>${b.title}</h2>${b.desc?`<p class="desc">${b.desc}</p>`:""}</div><div class="body">${body}</div></div>`;
+}
+
+const EYE='<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24"><path d="M9.9 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.9 3.8M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
+function chev(){return `<span class="chev">▸</span>`}
+function advPinRow(it,showCat){return `
+  <div class="prow ${it.on?"":"off"}" data-apin="${it.id}">
+    <button class="toggle ${it.on?"on":""}" data-at aria-label="Show ${it.n}"></button>
+    <div class="pname"><svg class="pinmk" viewBox="0 0 24 24"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z" fill="${it.c}" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>
+      <span>${it.n}</span></div>
+    <div class="steps">
+      <div class="zstep" title="Pin from zoom"><em>Pin</em><button data-adz="pz|-1">−</button><span>${zShow(it.pz,it.on)}</span><button data-adz="pz|1">+</button></div>
+      <div class="zstep" title="Name from zoom"><em>Name</em><button data-adz="nz|-1">−</button><span>${zShow(it.nz,it.on)}</span><button data-adz="nz|1">+</button></div>
+    </div>
+  </div>`}
+function pinGroup(gid,title,list,showCat){
+  const open=openPinGroups.has(gid), on=list.filter(i=>i.on).length;
+  const cnt=gid.startsWith("z:")?`${list.length} type${list.length>1?"s":""}`:`${on}/${list.length} shown`;
+  const vis=on>0; // eye = something in this group is shown; click hides all. Eye-off = all hidden; click shows all
+  return `<div class="gbox ${open?"open":""}"><div class="ghead" role="button" tabindex="0" data-pg="${gid}">${chev(open)}<span class="gname">${title}</span><span class="gcount">${cnt}</span>
+   <button class="eye ${vis?"":"off"}" data-bulk="${gid}|${vis?"off":"on"}" aria-label="${vis?"Hide":"Show"} all in ${title}" title="${vis?"Hide all":"Show all"}">${vis?EYE:EYE_OFF}</button></div>
+   <div class="gbody"><div class="gin"><div class="bulk"><button data-bulk="${gid}|-1">All earlier −1</button><button data-bulk="${gid}|1">All later +1</button></div>${list.map(i=>advPinRow(i,showCat)).join("")}</div></div></div>`}
+function advPinsBody(){
+  let h=`<div class="groupby"><span>Group by</span><div class="seg"><button data-gby="cat" class="${pinGroupBy==="cat"?"on":""}">Category</button><button data-gby="zoom" class="${pinGroupBy==="zoom"?"on":""}">Zoom level</button></div></div>
+  <p class="zguide">Zoom guide: 10–12 city · 13–14 neighbourhood · 15 district · 16 a few blocks · 17 street · 18–21 building.</p>`;
+  if(pinGroupBy==="cat") h+=PIN_CATS.map(([k,n])=>pinGroup(k,n,advPins.filter(i=>i.cat===k),false)).join("");
+  else{
+    const key=i=>i.on?String(i.pz):"off";
+    const keys=[...new Set(advPins.map(key))].sort((a,b)=>(a==="off"?99:+a)-(b==="off"?99:+b));
+    h+=keys.map(k=>pinGroup("z:"+k,k==="off"?"Hidden":`Pins from zoom ${k} · ${zWhere(+k)}`,advPins.filter(i=>key(i)===k),true)).join("");
+  }
+  return h}
+function advColorsBody(){
+  return `<input class="search" type="search" placeholder="Search colours (e.g. motorway, park, label)" data-csearch>`+
+   ALL_COLORS.map(([title,groups])=>{const open=openColorGroups.has(title),n=groups.reduce((a,[,it])=>a+it.length,0);
+    return `<div class="gbox ${open?"open":""}" data-cgroup="${title}"><button class="ghead" data-cg="${title}">${chev(open)}<span class="gname">${title}</span><span class="gcount">${n} colours</span>
+      <span class="gdots">${groups.flatMap(([,it])=>it).slice(0,6).map(([,c])=>`<i style="background:${c}"></i>`).join("")}</span></button>
+      <div class="gbody"><div class="gin">${groups.map(([g,it])=>(groups.length>1?`<div class="grp">${g}</div>`:"")+colorRows(it)).join("")}</div></div></div>`}).join("")}
+const advCards=[
+ {title:"Pins",sub:"Every pin type, by category or zoom level",body:advPinsBody,count:()=>`${advPins.filter(i=>i.on).length} of ${advPins.length} types`,dots:()=>PIN_CATS.map(c=>c[2])},
+ {title:"Colors",sub:"All 159 colours of the style",body:advColorsBody,count:()=>"159 colours",dots:()=>ALL_COLORS.map(([,g])=>g[0][1][0][1])},
+];
+function advCardHTML(c,i){
+  return `<div class="card" style="background:${glass(T[i%T.length])}"><div class="head"><div class="eyebrow">Advanced settings</div><h2>${c.title}</h2></div><div class="body">${c.body()}</div></div>`;
+}
+/* refresh only the front card, keeping its scroll position */
+function refreshFront(){
+  const i=advMode?advIdx:cur, f=drum.children[i], st=f.querySelector(".body").scrollTop;
+  const t=document.createElement("div");t.innerHTML=advMode?advCardHTML(advCards[i],i):cardHTML(basic[i],i);
+  const nf=t.firstElementChild;f.replaceWith(nf);layoutDrum(0);nf.querySelector(".body").scrollTop=st;
+}
+/* advanced interactions */
+stage.addEventListener("click",e=>{
+  if(!advMode)return;
+  const t=e.target;
+  const pg=!t.closest("[data-bulk]")&&t.closest("[data-pg]"); if(pg){const g=pg.dataset.pg;openPinGroups.has(g)?openPinGroups.delete(g):openPinGroups.add(g);pg.parentElement.classList.toggle("open",openPinGroups.has(g));return;}
+  const cg=t.closest("[data-cg]"); if(cg){const g=cg.dataset.cg;openColorGroups.has(g)?openColorGroups.delete(g):openColorGroups.add(g);cg.parentElement.classList.toggle("open",openColorGroups.has(g));return;}
+  const gb=t.closest("[data-gby]"); if(gb){pinGroupBy=gb.dataset.gby;openPinGroups=new Set(pinGroupBy==="cat"?["food","parking"]:advPins.map(i=>"z:"+(i.on?i.pz:"off")));refreshFront();return;}
+  const bk=t.closest("[data-bulk]"); if(bk){const [g,act]=bk.dataset.bulk.split("|");
+    const list=g.startsWith("z:")?advPins.filter(i=>(i.on?String(i.pz):"off")===g.slice(2)):advPins.filter(i=>i.cat===g);
+    const collapse=act==="off"&&openPinGroups.has(g); // hiding a whole group also collapses it (animated)
+    list.forEach(i=>{if(act==="on")i.on=true;else if(act==="off")i.on=false;else{i.pz=Math.max(ZMIN,Math.min(ZMAX,i.pz+ +act));if(i.nz<23)i.nz=Math.max(i.pz,Math.min(ZMAX,i.nz+ +act));}});
+    refreshFront();renderRuler();
+    if(collapse){openPinGroups.delete(g);const box=[...stage.querySelectorAll("[data-pg]")].find(h=>h.dataset.pg===g)?.parentElement;
+      if(box)requestAnimationFrame(()=>requestAnimationFrame(()=>box.classList.remove("open")));}
+    return;}
+  const row=t.closest("[data-apin]"); if(!row)return; const it=advPins.find(i=>i.id===row.dataset.apin);
+  if(t.closest("[data-at]")){it.on=!it.on;refreshFront();renderRuler();return;}
+  const dz=t.closest("[data-adz]"); if(dz&&it.on){const [f,d]=dz.dataset.adz.split("|");
+    if(f==="pz")it.pz=Math.max(ZMIN,Math.min(ZMAX,it.pz+ +d)); else if(it.nz<23)it.nz=Math.max(it.pz,Math.min(ZMAX,it.nz+ +d));
+    refreshFront();}
+});
+stage.addEventListener("input",e=>{const q=e.target.closest("[data-csearch]");if(!q)return;const v=q.value.trim().toLowerCase();
+  q.parentElement.querySelectorAll("[data-cgroup]").forEach(g=>{let any=false;
+    g.querySelectorAll(".row").forEach(r=>{const m=!v||r.querySelector(".name").textContent.toLowerCase().includes(v)||g.dataset.cgroup.toLowerCase().includes(v);r.style.display=m?"":"none";any=any||m;});
+    g.style.display=any?"":"none"; g.classList.toggle("open",!!v&&any||openColorGroups.has(g.dataset.cgroup));});});
+
+/* ---- stage: cards sit on the surface of a turning cylinder.
+   At rest the front card fills the edit side; while turning the drum pulls back
+   so the previous / next cards peek in at the sides. ---- */
+const STEP=36*Math.PI/180;           // angle between neighbouring cards
+let rot=0, rotAnim=null, drum=null;
+function faceList(){return advMode?advCards.map(advCardHTML):basic.map(cardHTML)}
+function layoutDrum(pull){
+  const w=stage.clientWidth, R=(w/2)/Math.tan(STEP/2);
+  const sc=1-0.16*pull;               // pull back mid-turn so neighbours show
+  drum.style.transform=`scale(${sc})`;
+  [...drum.children].forEach((f,i)=>{
+    const a=(i-rot)*STEP;
+    f.style.visibility=Math.abs(a)<Math.PI/2?"visible":"hidden";
+    f.style.transform=`translateZ(${-R}px) rotateY(${a}rad) translateZ(${R}px)`;
+  });
+}
+function renderStage(dir){
+  const target=advMode?advIdx:cur;
+  if(!dir||!drum){ // (re)build faces, keep position
+    stage.innerHTML='<div class="drum"></div>';drum=stage.firstChild;
+    drum.innerHTML=faceList().join("");
+    if(!dir){cancelAnimationFrame(rotAnim);rotAnim=null;rot=target;drum.classList.remove("turning");layoutDrum(0);return;}
+  }
+  // animate rot → target with the app's snap curve, pulling back mid-turn
+  cancelAnimationFrame(rotAnim);
+  const from=rot, t0=performance.now(), D=600;
+  const ease=t=>{ // cubic-bezier(.2,.8,.2,1) approximation
+    return 1-Math.pow(1-t,3.2);};
+  drum.classList.add("turning");
+  const tick=now=>{
+    const t=Math.min(1,(now-t0)/D), e=ease(t);
+    rot=from+(target-from)*e;
+    layoutDrum(Math.sin(Math.PI*Math.min(1,t*1.05)));
+    if(t<1)rotAnim=requestAnimationFrame(tick);
+    else{rot=target;rotAnim=null;drum.classList.remove("turning");layoutDrum(0);}
+  };
+  rotAnim=requestAnimationFrame(tick);
+}
+new ResizeObserver(()=>{if(drum&&!rotAnim)layoutDrum(0)}).observe(stage);
+/* ---- ruler: endless vertical tape, like reveal's ruler ---- */
+const tape=document.getElementById("tape"), rtint=document.getElementById("rtint");
+const W=150; let COPIES=7, mod=(a,m)=>((a%m)+m)%m;
+let items=[], vp=0;
+const grad=cs=>`linear-gradient(to bottom,${cs.join(",")})`;
+function buildItems(){
+  if(advMode) items=advCards.map((c,i)=>({sec:1,label:c.title,count:c.count(),sw:grad(c.dots()),card:i}));
+  else items=basic.map((b,i)=>{const cs=b.sec==="Pins"?allPinsOf(b).map(p=>p.c):allColorsOf(b).map(c=>c[1]);
+      return {sec:1,label:b.title,count:b.sec==="Pins"?allPinsOf(b).filter(p=>p.on).length+" of "+allPinsOf(b).length+" shown":allColorsOf(b).length+" colours",sw:grad(cs),card:i};});
+}
+function renderRuler(){
+  buildItems(); COPIES=1; // basic: two plain stops, no loop
+  const n=items.length;let h="";
+  for(let c=0;c<COPIES;c++)items.forEach((it,i)=>{h+=`<div class="tick ${it.sec?"sec":""}" data-v="${c*n+i}"><span class="tx"><span class="lb">${it.label}</span><span class="ct">${it.count}</span></span></div>`});
+  tape.innerHTML=h;
+  const card=advMode?advIdx:cur;
+  vp=Math.floor(COPIES/2)*n+items.findIndex(it=>it.card===card);
+  place(false);
+}
+function place(anim){
+  tape.classList.toggle("anim",anim);
+  tape.style.transform=`translateX(${-(vp*W+W/2)}px)`;
+  tape.querySelector(".tick.cur")?.classList.remove("cur");
+  tape.children[vp]?.classList.add("cur");
+  const card=items[mod(vp,items.length)].card;
+  rtint.style.background=`linear-gradient(to top,${T[card%T.length]},transparent)`;
+}
+function normalize(){
+  const n=items.length,ms=Math.floor(COPIES/2)*n;
+  if(vp<ms||vp>=ms+n){vp=ms+mod(vp-ms,n);place(false);void tape.offsetWidth;}
+}
+function showCard(card){
+  const c=advMode?advIdx:cur; if(card===c)return;
+  const dir=card>c?1:-1; if(advMode)advIdx=card;else cur=card; renderStage(dir);
+}
+function step(d){normalize();{const i=mod(vp,items.length)+d;if(i<0||i>=items.length)return;}vp+=d;place(true);showCard(items[mod(vp,items.length)].card);}
+function go(card){ // keyboard: move needle to that card's tick, nearest way round
+  const n=items.length, target=items.findIndex(it=>it.card===card); if(target<0)return;
+  normalize(); let d=target-vp; if(!d)return; vp+=d; place(true); showCard(card);
+}
+let wheelAcc=0;
+ruler.addEventListener("wheel",e=>{e.preventDefault();
+  wheelAcc+=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:e.deltaX;
+  while(Math.abs(wheelAcc)>=60){const d=Math.sign(wheelAcc);step(d);wheelAcc-=60*d;}},{passive:false});
+ruler.addEventListener("click",e=>{const t=e.target.closest(".tick");if(!t)return;normalize();
+  const n=items.length;let d=+t.dataset.v-vp;if(d){vp+=d;place(true);showCard(items[mod(vp,n)].card);}});
+ruler.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")ruler.classList.add("open")});
+ruler.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")ruler.classList.remove("open")});
+let drag=null;
+ruler.addEventListener("pointerdown",e=>{drag={x:e.clientX,acc:0};ruler.setPointerCapture(e.pointerId)});
+ruler.addEventListener("pointermove",e=>{if(!drag)return;drag.acc+=e.clientX-drag.x;drag.x=e.clientX;
+  while(Math.abs(drag.acc)>=W*.6){const d=drag.acc>0?-1:1;step(d);drag.acc+=d*W*.6;}});
+ruler.addEventListener("pointerup",()=>{drag=null});
+document.addEventListener("keydown",e=>{const c=advMode?advIdx:cur,n=advMode?advCards.length:basic.length;
+  if(e.key==="ArrowDown"||e.key==="ArrowRight")go(Math.min(n-1,c+1));if(e.key==="ArrowUp"||e.key==="ArrowLeft")go(Math.max(0,c-1));});
+
+/* pin controls */
+stage.addEventListener("click",e=>{
+  if(advMode)return;
+  const row=e.target.closest("[data-pin]");
+  const cell=e.target.closest("[data-pz]");
+  if(cell){const [k,z]=cell.dataset.pz.split(":");const p=pins.find(p=>p.k===k);p.on=true;p.z=+z;renderStage();drawMap();return;}
+  if(!row)return;const p=pins.find(p=>p.k===row.dataset.pin);
+  if(e.target.closest("[data-t]"))p.on=!p.on;
+  const zb=e.target.closest("[data-z]");if(zb)p.z=Math.max(3,Math.min(19,p.z+ +zb.dataset.z));
+  refreshFront();drawMap();renderRuler();
+});
+
+/* map */
+const svg=document.getElementById("map");
+const pinPos={food:[[180,210],[420,330],[300,480]],shop:[[340,180],[250,370]],accom:[[150,430],[470,140]],tourism:[[90,120],[520,470]],historic:[[100,320]],sport:[[460,250]],amenity:[[320,310],[200,520]],marker:[[380,420]]};
+function drawMap(){
+  const s=zoom>=16?1:zoom>=14?.8:.6;
+  let g=`<rect width="600" height="600" fill="#f2efe9"/>
+  <g transform="translate(300 300) scale(${s}) translate(-300 -300)">
+  <path d="M-50 470 Q150 430 260 520 T650 500 L650 700 L-50 700Z" fill="#aad3df"/>
+  <rect x="60" y="60" width="150" height="110" rx="6" fill="#c8facc"/><rect x="430" y="200" width="120" height="90" rx="6" fill="#add19e"/>
+  ${[[240,80],[300,80],[240,140],[360,240],[420,380],[120,260],[180,300],[480,360]].map(([x,y])=>`<rect x="${x}" y="${y}" width="44" height="36" fill="#d9d0c9"/>`).join("")}
+  <path d="M-20 230 L620 260" stroke="#e892a2" stroke-width="14"/><path d="M280 -20 L310 620" stroke="#fcd6a4" stroke-width="11"/>
+  <path d="M-20 400 L620 380" stroke="#fff" stroke-width="8"/><path d="M140 -20 L170 620" stroke="#fff" stroke-width="7"/>
+  <path d="M40 560 L560 40" stroke="#707070" stroke-width="3" stroke-dasharray="10 6"/>
+  <text x="330" y="215" font-size="18" font-weight="700" fill="#222" font-family="system-ui">RIVERTON</text>
+  ${pins.filter(p=>p.on&&zoom>=p.z).map(p=>(pinPos[p.k]||[]).map(([x,y])=>`<g transform="translate(${x-12} ${y-24}) scale(1.1)"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z" fill="${p.c}" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></g>`).join("")).join("")}
+  </g>`;
+  svg.innerHTML=g;document.getElementById("zval").textContent="z"+zoom;
+}
+document.getElementById("zin").onclick=()=>{zoom=Math.min(19,zoom+1);drawMap()};
+document.getElementById("zout").onclick=()=>{zoom=Math.max(10,zoom-1);drawMap()};
+/* scrolling anywhere on the map side changes the zoom level: up = in, down = out (one level per ~100px of scroll) */
+let mapWheel=0;
+document.getElementById("left").addEventListener("wheel",e=>{e.preventDefault();mapWheel+=e.deltaY;
+  while(Math.abs(mapWheel)>=100){const d=mapWheel<0?1:-1;zoom=Math.max(10,Math.min(19,zoom+d));mapWheel-=100*Math.sign(mapWheel);drawMap();}},{passive:false});
+
+/* splitter */
+const sp=document.getElementById("splitter"),app=document.getElementById("app");
+sp.addEventListener("pointerdown",e=>{sp.setPointerCapture(e.pointerId);sp.classList.add("drag");
+  const mv=ev=>{const pct=Math.max(25,Math.min(75,ev.clientX/innerWidth*100));app.style.setProperty("--split",pct+"%")};
+  const up=()=>{sp.classList.remove("drag");sp.removeEventListener("pointermove",mv);sp.removeEventListener("pointerup",up)};
+  sp.addEventListener("pointermove",mv);sp.addEventListener("pointerup",up);});
+
+/* advanced settings: on/off toggle on the top-right icon */
+const advBtn=document.getElementById("advBtn");
+advBtn.onclick=()=>{
+  advMode=!advMode; const at=advMode?cur:advIdx; if(advMode)advIdx=at;else cur=at;
+  advBtn.classList.toggle("on",advMode); advBtn.setAttribute("aria-pressed",advMode);
+  renderStage();renderRuler();
+};
+
+renderStage();renderRuler();drawMap();
+</script>
+</body>
+</html>

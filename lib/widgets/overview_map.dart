@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../state/pin_controller.dart';
 import '../state/style_controller.dart';
 import '../theme/tokens.dart';
 import 'flat_icon.dart';
@@ -40,6 +43,10 @@ class MapAttribution extends StatelessWidget {
 /// Pan by dragging, zoom with the mouse wheel / pinch and the + / − / reset
 /// buttons. On mobile, while the map is at its fitted zoom a swipe is left to
 /// the cylinder; once zoomed in, dragging pans the map.
+///
+/// Desktop: the zoom works in whole zoom levels (z10 – z19, z16 = fitted);
+/// the mouse wheel and the + / − on the left edge step one level, and pins
+/// are drawn only from the zoom level set on the Pins cards.
 class OverviewMap extends StatefulWidget {
   const OverviewMap({super.key, required this.mobile});
   final bool mobile;
@@ -53,6 +60,58 @@ class OverviewMapState extends State<OverviewMap> {
   Rect _vb = const Rect.fromLTWH(0, 0, overviewWidth, overviewHeight);
   double _fitW = overviewWidth;
   final Map<int, Offset> _pointers = {};
+  double _wheel = 0;
+
+  /// Zoom level shown when the map is fitted to the view.
+  static const int fittedLevel = 16;
+  static const int minLevel = 10, maxLevel = 19;
+
+  /// The current zoom level: one level per √2 of zoom, z16 = fitted.
+  int get level => (fittedLevel +
+          2 * math.log(_fitW / _vb.width) / math.ln2)
+      .round()
+      .clamp(minLevel, maxLevel);
+
+  /// Zooms to zoom level [z] around the point ([cx], [cy]) given as
+  /// fractions of the view.
+  void setLevel(int z, [double cx = 0.5, double cy = 0.5]) {
+    if (_size.isEmpty) return;
+    z = z.clamp(minLevel, maxLevel);
+    final aspect = _size.width / _size.height;
+    final nw = _fitW / math.pow(2, (z - fittedLevel) / 2);
+    final nh = nw / aspect;
+    setState(() {
+      _vb = Rect.fromLTWH(
+        _vb.left + (_vb.width - nw) * cx,
+        _vb.top + (_vb.height - nh) * cy,
+        nw,
+        nh,
+      );
+    });
+  }
+
+  // features drawn, rebuilt when the pin settings or the zoom level change
+  List<Feature> _features = overviewFeatures;
+  (int, int)? _featuresFor;
+
+  List<Feature> _visibleFeatures(PinController? pins) {
+    if (pins == null) return overviewFeatures;
+    final key = (pins.revision, level);
+    if (_featuresFor != key) {
+      _featuresFor = key;
+      final z = level;
+      _features = [
+        ...overviewBaseFeatures,
+        // each pin from its type's Pin zoom, its name from the Name zoom
+        for (final p in overviewPins)
+          if (pins.of(p.typeId) case final s when s.on && s.pinZoom <= z) ...[
+            p.icon,
+            if (s.nameZoom <= z) p.label,
+          ],
+      ];
+    }
+    return _features;
+  }
 
   /// The visible part of the map, in map units.
   Rect get viewBox => _vb;
@@ -123,6 +182,23 @@ class OverviewMapState extends State<OverviewMap> {
 
   void _onPointerSignal(PointerSignalEvent e) {
     if (e is! PointerScrollEvent || e.scrollDelta.dy == 0) return;
+    if (!widget.mobile) {
+      // one zoom level per ~100 px of scroll (one mouse-wheel notch)
+      GestureBinding.instance.pointerSignalResolver.register(e, (event) {
+        final s = event as PointerScrollEvent;
+        _wheel += s.scrollDelta.dy;
+        var z = level;
+        while (_wheel.abs() >= 100) {
+          z += _wheel < 0 ? 1 : -1;
+          _wheel -= 100 * _wheel.sign;
+        }
+        if (z != level) {
+          setLevel(z, s.localPosition.dx / _size.width,
+              s.localPosition.dy / _size.height);
+        }
+      });
+      return;
+    }
     GestureBinding.instance.pointerSignalResolver.register(e, (event) {
       zoom(
         (event as PointerScrollEvent).scrollDelta.dy < 0 ? 1.15 : 1 / 1.15,
@@ -135,11 +211,21 @@ class OverviewMapState extends State<OverviewMap> {
   @override
   Widget build(BuildContext context) {
     final style = context.watch<StyleController>();
+    final pins = _maybeWatchPins(context);
     return LayoutBuilder(builder: (context, constraints) {
       final size = constraints.biggest;
       if (size != _size) {
+        // desktop: dragging the split bar resizes the map; keep its zoom
+        // level and centre instead of fitting it again
+        final keep =
+            !widget.mobile && !_size.isEmpty ? (level, _vb.center) : null;
         _size = size;
         _fit(); // lay out again on resize
+        if (keep != null && !size.isEmpty) {
+          final nw = _fitW / math.pow(2, (keep.$1 - fittedLevel) / 2);
+          _vb = Rect.fromCenter(
+              center: keep.$2, width: nw, height: nw * size.height / size.width);
+        }
       }
       final capture = capturesDrag;
       return Stack(
@@ -178,8 +264,9 @@ class OverviewMapState extends State<OverviewMap> {
                   child: CustomPaint(
                     size: Size.infinite,
                     painter: MapPainter(
-                      features: overviewFeatures,
-                      revision: style.revision,
+                      features: _visibleFeatures(pins),
+                      level: level,
+                      revision: Object.hash(style.revision, pins?.revision),
                       viewBox: _vb,
                       resolve: (id) {
                         final dot = id.indexOf('.');
@@ -193,18 +280,124 @@ class OverviewMapState extends State<OverviewMap> {
             ),
           ),
           const MapAttribution(),
-          Positioned(
-            right: 12,
-            bottom: 30,
-            child: _ZoomControl(
-              onZoomIn: () => zoom(1.3),
-              onZoomOut: () => zoom(1 / 1.3),
-              onReset: resetView,
+          if (widget.mobile)
+            Positioned(
+              right: 12,
+              bottom: 30,
+              child: _ZoomControl(
+                onZoomIn: () => zoom(1.3),
+                onZoomOut: () => zoom(1 / 1.3),
+                onReset: resetView,
+              ),
+            )
+          else
+            Positioned(
+              left: 10,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _LevelControl(
+                  level: level,
+                  onZoomIn: () => setLevel(level + 1),
+                  onZoomOut: () => setLevel(level - 1),
+                ),
+              ),
             ),
-          ),
         ],
       );
     });
+  }
+}
+
+PinController? _maybeWatchPins(BuildContext context) {
+  try {
+    return context.watch<PinController>();
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
+/// Desktop zoom control on the left edge: + / zN / −, styled like the
+/// top-right icons, on a see-through dark pill that darkens on hover.
+class _LevelControl extends StatefulWidget {
+  const _LevelControl(
+      {required this.level, required this.onZoomIn, required this.onZoomOut});
+  final int level;
+  final VoidCallback onZoomIn, onZoomOut;
+
+  @override
+  State<_LevelControl> createState() => _LevelControlState();
+}
+
+class _LevelControlState extends State<_LevelControl> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: AnimatedContainer(
+        key: const ValueKey('zoom-control'),
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          // rgba(50,30,15,.35) → .55 on hover
+          color: Color.fromRGBO(50, 30, 15, _hover ? 0.55 : 0.35),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Tokens.cream(0.18)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FlatIconButton(
+              key: const ValueKey('zoom-in'),
+              paths: IconPaths.plus,
+              semanticLabel: 'Zoom in',
+              iconSize: 20,
+              width: 40,
+              height: 40,
+              strokeWidth: 2.6,
+              onPressed: widget.onZoomIn,
+            ),
+            Tooltip(
+              message: 'Adjust map zoom level',
+              preferBelow: false,
+              // above the whole control, clear of the + button
+              verticalOffset: 64,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  'z${widget.level}',
+                  key: const ValueKey('zoom-level'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Tokens.icon,
+                    shadows: [
+                      Shadow(
+                          color: Color(0x9928190F),
+                          offset: Offset(0, 1),
+                          blurRadius: 3),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            FlatIconButton(
+              key: const ValueKey('zoom-out'),
+              paths: IconPaths.minus,
+              semanticLabel: 'Zoom out',
+              iconSize: 20,
+              width: 40,
+              height: 40,
+              strokeWidth: 2.6,
+              onPressed: widget.onZoomOut,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
