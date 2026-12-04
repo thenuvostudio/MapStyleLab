@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { basicPinCategories, markersCategory, NO_NAME, pinCategories, pinTypes, pinTypesOf, zoomPlace, type PinType } from '../../data/pins';
 import type { PinState } from '../../io/styleXml';
 import { unavailablePins } from '../../map/pinLayers';
+import { subgroupsOf } from '../../data/pinSubgroups';
 import { pinSelectors, useStyleStore } from '../../state/styleStore';
 import { CARD_TINTS } from './cardData';
 import { CardFrame, CollapsibleGroup, EyeButton, GroupLabel, PinIcon, Segment, Toggle, ZoomStepper } from './controls';
+import { useRulerFocus } from './scrollToGroup';
 
 /** Colour of a pin category: its `<category>.<key>` style colour. */
 function useCategoryColor(category: string): string {
@@ -14,9 +16,12 @@ function useCategoryColor(category: string): string {
   return useStyleStore((s) => s.shownColor(Number(colorId.slice(0, dot)), colorId.slice(dot + 1)));
 }
 
-/** The Pins card; [advanced] shows every pin type. */
-export function PinsCard({ advanced }: { advanced: boolean }) {
-  return advanced ? <AdvancedPins /> : <BasicPins />;
+/**
+ * The Pins card; [advanced] shows every pin type. [focus] is the category
+ * the ruler points at (advanced only): it opens, and the others close.
+ */
+export function PinsCard({ advanced, focus }: { advanced: boolean; focus?: string }) {
+  return advanced ? <AdvancedPins focus={focus} /> : <BasicPins />;
 }
 
 // ------------------------------------------------------------ basic
@@ -68,7 +73,26 @@ function BasicPins() {
 // ------------------------------------------------------------ advanced
 
 const zoomKey = (s: PinState) => (s.on ? String(s.pinZoom) : 'off');
-const DEFAULT_OPEN = ['food-and-drink'];
+/** A closing group keeps its rows this long, so they slide shut (see .gbody). */
+const CLOSE_MS = 400;
+
+/** The category open when the advanced card first shows. */
+export const DEFAULT_PIN_CATEGORY = 'food-and-drink';
+
+/** "default 16": the zoom in OsmAnd's default style, to compare against. */
+function defaultHint(type: PinType, zoom: number): string {
+  if (!type.on) return 'default off';
+  return `default ${zoom === NO_NAME ? '—' : zoom}`;
+}
+
+function ZoomColumn({ hint, changed, children }: { hint: string; changed: boolean; children: ReactNode }) {
+  return (
+    <div className="zcol">
+      {children}
+      <small className={`zdefault${changed ? ' changed' : ''}`}>{hint}</small>
+    </div>
+  );
+}
 
 function PinTypeRow({ type }: { type: PinType }) {
   const state = useStyleStore((s) => s.pins[type.id]);
@@ -90,39 +114,91 @@ function PinTypeRow({ type }: { type: PinType }) {
         <span>{type.label}</span>
       </div>
       <div className="steps">
-        <ZoomStepper
-          label="Pin"
-          name={`${type.label} pin zoom`}
-          value={show(state.pinZoom)}
-          enabled={on}
-          narrow
-          onStep={(d) => stepPin(type.id, d)}
-        />
-        <ZoomStepper
-          label="Name"
-          name={`${type.label} name zoom`}
-          value={show(state.nameZoom)}
-          enabled={on && state.nameZoom !== NO_NAME}
-          narrow
-          onStep={(d) => stepName(type.id, d)}
-        />
+        <ZoomColumn hint={defaultHint(type, type.pinZoom)} changed={on !== type.on || (on && state.pinZoom !== type.pinZoom)}>
+          <ZoomStepper
+            label="Pin"
+            name={`${type.label} pin zoom`}
+            value={show(state.pinZoom)}
+            enabled={on}
+            narrow
+            onStep={(d) => stepPin(type.id, d)}
+          />
+        </ZoomColumn>
+        <ZoomColumn hint={defaultHint(type, type.nameZoom)} changed={on !== type.on || (on && state.nameZoom !== type.nameZoom)}>
+          <ZoomStepper
+            label="Name"
+            name={`${type.label} name zoom`}
+            value={show(state.nameZoom)}
+            enabled={on && state.nameZoom !== NO_NAME}
+            narrow
+            onStep={(d) => stepName(type.id, d)}
+          />
+        </ZoomColumn>
       </div>
     </div>
   );
 }
 
-function AdvancedPins() {
+/** Rows built per frame: a big group (Shops has ~190 types) opens without a freeze. */
+const ROWS_PER_FRAME = 16;
+
+/** The rows of an open group, under their sub-group headings, built a batch per frame. */
+function GroupRows({ groups }: { groups: readonly (readonly [string, readonly PinType[]])[] }) {
+  const total = groups.reduce((n, [, types]) => n + types.length, 0);
+  const [built, setBuilt] = useState(ROWS_PER_FRAME);
+  useEffect(() => {
+    if (built >= total || typeof requestAnimationFrame !== 'function') return;
+    const frame = requestAnimationFrame(() => setBuilt((b) => b + ROWS_PER_FRAME));
+    return () => cancelAnimationFrame(frame);
+  }, [built, total]);
+  const starts = groups.map((_, i) => groups.slice(0, i).reduce((n, [, types]) => n + types.length, 0));
+  return groups.map(([sub, types], i) => {
+    const shown = types.slice(0, Math.max(built - starts[i], 0));
+    if (shown.length === 0) return null;
+    return (
+      <div key={sub} className="subgroup">
+        {sub && <GroupLabel>{`${sub} · ${types.length}`}</GroupLabel>}
+        {shown.map((t) => (
+          <PinTypeRow key={t.id} type={t} />
+        ))}
+      </div>
+    );
+  });
+}
+
+function AdvancedPins({ focus }: { focus?: string }) {
   const pins = useStyleStore((s) => s.pins);
+  const card = useRef<HTMLElement>(null);
   const [byZoom, setByZoom] = useState(false);
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set(DEFAULT_OPEN));
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set([focus ?? DEFAULT_PIN_CATEGORY]));
+  // groups still sliding shut keep their rows until they have closed
+  const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
+  // the ruler moved to another category: show categories, glide to it, then
+  // open it and close the rest
+  const [focused, setFocused] = useState(focus);
+  if (focus !== focused) {
+    setFocused(focus);
+    if (focus !== undefined) setByZoom(false);
+  }
+  useRulerFocus(focus, card, (f) => {
+    setClosing(new Set([...open].filter((g) => g !== f)));
+    setOpen(new Set([f]));
+  });
+  useEffect(() => {
+    if (closing.size === 0) return;
+    const timer = window.setTimeout(() => setClosing(new Set()), CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
   const { setPinsOn, shiftPins } = useStyleStore.getState();
 
-  const toggle = (gid: string) =>
+  const toggle = (gid: string) => {
+    if (open.has(gid)) setClosing((c) => new Set([...c, gid]));
     setOpen((o) => {
       const next = new Set(o);
       if (!next.delete(gid)) next.add(gid);
       return next;
     });
+  };
 
   const group = (gid: string, title: string, list: PinType[], zoomGroup: boolean) => {
     const ids = list.map((t) => t.id);
@@ -131,7 +207,9 @@ function AdvancedPins() {
     return (
       <CollapsibleGroup
         key={gid}
+        groupKey={gid}
         open={open.has(gid)}
+        focused={gid === focus}
         onToggle={() => toggle(gid)}
         title={title}
         count={zoomGroup ? `${list.length} type${list.length === 1 ? '' : 's'}` : `${shown}/${list.length} shown`}
@@ -152,8 +230,8 @@ function AdvancedPins() {
           />
         }
       >
-        {/* rows are only built for open groups: there are hundreds of types */}
-        {open.has(gid) && (
+        {/* rows are only built for open (or closing) groups: there are hundreds of types */}
+        {(open.has(gid) || closing.has(gid)) && (
           <>
             <div className="bulk">
               <button type="button" onClick={() => shiftPins(ids, -1)}>
@@ -163,9 +241,7 @@ function AdvancedPins() {
                 All later +1
               </button>
             </div>
-            {list.map((t) => (
-              <PinTypeRow key={t.id} type={t} />
-            ))}
+            <GroupRows groups={zoomGroup ? [['', list]] : subgroupsOf(gid, list)} />
           </>
         )}
       </CollapsibleGroup>
@@ -189,7 +265,7 @@ function AdvancedPins() {
   }
 
   return (
-    <CardFrame tint={CARD_TINTS[0]} advanced title="Pins">
+    <CardFrame ref={card} tint={CARD_TINTS[0]} advanced title="Pins">
       <div className="groupby">
         <span>Group by</span>
         <Segment
@@ -200,7 +276,7 @@ function AdvancedPins() {
             const zoom = i === 1;
             setByZoom(zoom);
             // hundreds of types: zoom groups start closed
-            setOpen(new Set(zoom ? [] : DEFAULT_OPEN));
+            setOpen(new Set(zoom ? [] : [focus ?? DEFAULT_PIN_CATEGORY]));
           }}
         />
       </div>

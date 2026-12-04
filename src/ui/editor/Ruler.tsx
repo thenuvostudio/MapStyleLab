@@ -19,7 +19,17 @@ const DRAG_STEP = STOP_WIDTH * 0.6;
  * cards and drives them: scroll (60 px a step), drag, click a tick, or use
  * the arrow keys. The stops do not loop.
  */
-export function Ruler({ stops, index, onGo }: { stops: readonly RulerStop[]; index: number; onGo: (i: number) => void }) {
+export function Ruler({
+  stops,
+  index,
+  onGo,
+  label = 'Cards',
+}: {
+  stops: readonly RulerStop[];
+  index: number;
+  onGo: (i: number) => void;
+  label?: string;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const drag = useRef<{ id: number; x: number; moved: boolean } | null>(null);
@@ -93,7 +103,7 @@ export function Ruler({ stops, index, onGo }: { stops: readonly RulerStop[]; ind
       className={`ruler${open ? ' open' : ''}`}
       data-testid="ruler"
       role="tablist"
-      aria-label="Cards"
+      aria-label={label}
       tabIndex={0}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
@@ -109,7 +119,7 @@ export function Ruler({ stops, index, onGo }: { stops: readonly RulerStop[]; ind
         <div className="tape" style={{ transform: `translateX(${-(index + 0.5) * STOP_WIDTH}px)` }}>
           {stops.map((s, i) => (
             <button
-              key={s.label}
+              key={`${i}-${s.label}`}
               type="button"
               role="tab"
               tabIndex={-1}

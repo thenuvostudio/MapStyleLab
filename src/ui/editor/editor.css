@@ -60,7 +60,16 @@
 .card-scroll {
   flex: 1;
   overflow-y: auto;
+  /* the ruler glide does its own scrolling while groups open and close */
+  overflow-anchor: none;
   padding: 62px 28px 160px;
+}
+
+/* room below the last group, so the ruler can bring any category to the top */
+.card-scroll.advanced::after {
+  content: '';
+  display: block;
+  height: 60vh;
 }
 
 .card .eyebrow {
@@ -281,6 +290,15 @@
   background: rgba(60, 40, 25, 0.16);
   border: 1px solid rgba(255, 250, 240, 0.16);
   overflow: hidden;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+/* the group the ruler points at glows, like a hovered top-right icon */
+.gbox.focused {
+  border-color: rgba(255, 250, 240, 0.7);
+  box-shadow:
+    0 0 0 1px rgba(255, 250, 240, 0.25),
+    0 0 12px rgba(255, 250, 240, 0.4);
 }
 
 .ghead {
@@ -448,6 +466,26 @@
   display: flex;
   gap: 6px;
   margin-left: auto;
+}
+
+.zcol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+/* the zoom in OsmAnd's default style, for reference */
+.zdefault {
+  font-size: 10px;
+  color: var(--fg-soft);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.zdefault.changed {
+  opacity: 1;
+  font-weight: 700;
 }
 
 .prow.off .pname .pin-icon,

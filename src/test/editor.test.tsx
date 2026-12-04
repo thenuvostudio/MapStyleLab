@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('maplibre-gl', async () => (await import('./fakeMap')).fakeMaplibre);
@@ -18,8 +18,9 @@ const card = (i: number) => within(face(i));
 const tick = (i: number) => screen.getByTestId(`ruler-tick-${i}`);
 const settle = () => fireEvent.transitionEnd(face(0).parentElement!, { propertyName: 'transform' });
 const toggleAdvanced = () => fireEvent.click(screen.getByRole('button', { name: 'Advanced settings' }));
+/** Turns to the Colors card: its tick, or (advanced) its first category's. */
 const showColors = () => {
-  fireEvent.click(tick(1));
+  fireEvent.click(screen.getAllByRole('tab').find((t) => t.textContent!.includes('Colors'))!);
   settle();
 };
 
@@ -92,9 +93,51 @@ describe('layout', () => {
     expect(button.getAttribute('data-tooltip')).toBe('Advanced settings: on');
     expect(card(0).getByText('Advanced settings')).toBeTruthy();
     expect(card(1).getByText('Advanced settings')).toBeTruthy();
-    const shown = pinTypes.filter((t) => t.on).length;
-    expect(tick(0).textContent).toBe(`Pins${shown} of ${pinTypes.length} types`);
-    expect(tick(1).textContent).toBe('Colors159 colours');
+    // the ruler lists every pin category, then every colour category
+    const ticks = screen.getAllByRole('tab');
+    expect(ticks).toHaveLength(pinCategories.length + 17);
+    const first = pinCategories[0];
+    const n = pinTypesOf(first.id).length;
+    expect(tick(0).textContent).toBe(`${first.label}Pins · ${n}/${n} shown`);
+    expect(tick(pinCategories.length).textContent).toBe('Land & backgroundColors · 3 colours');
+    // it starts on Food and Drink
+    expect(screen.getByRole('tab', { selected: true }).textContent).toMatch(/^Food and Drink/);
+    // and goes back to the two cards
+    toggleAdvanced();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+  });
+
+  it('advanced: moving the ruler glides to a category, then opens it and closes the last one', async () => {
+    render(<App />);
+    toggleAdvanced();
+    const isOpen = (c: number, name: string) =>
+      card(c).getByRole('region', { name }).querySelector('.gtoggle')!.getAttribute('aria-expanded') === 'true';
+    expect(isOpen(0, 'Food and Drink')).toBe(true);
+    const ruler = screen.getByTestId('ruler');
+    const at = pinCategories.findIndex((c) => c.label === 'Food and Drink');
+    fireEvent.keyDown(ruler, { key: 'ArrowRight' });
+    const next = pinCategories[at + 1].label;
+    // highlighted at once; opened (and the last one closed) once the card has glided there
+    expect(card(0).getByRole('region', { name: next }).className).toContain('focused');
+    expect(card(0).getByRole('region', { name: 'Food and Drink' }).className).not.toContain('focused');
+    expect(isOpen(0, 'Food and Drink')).toBe(true);
+    await waitFor(() => expect(isOpen(0, next)).toBe(true));
+    expect(isOpen(0, 'Food and Drink')).toBe(false);
+    // past the last pin category: the Colors card, its last category open
+    fireEvent.keyDown(ruler, { key: 'End' });
+    settle();
+    expect(tick(0).getAttribute('aria-selected')).toBe('false');
+    expect(face(1).getAttribute('aria-hidden')).not.toBe('true');
+    const last = screen.getByRole('tab', { selected: true }).querySelector('.label')!.textContent!;
+    await waitFor(() => expect(isOpen(1, last)).toBe(true));
+    fireEvent.click(screen.getAllByRole('tab').find((t) => t.textContent!.startsWith('Roads (fill)'))!);
+    await waitFor(() => expect(isOpen(1, 'Roads (fill)')).toBe(true));
+    expect(isOpen(1, last)).toBe(false);
+    // turning back to Pins returns to the category last used there
+    fireEvent.click(screen.getAllByRole('tab')[at + 1]);
+    settle();
+    expect(screen.getByRole('tab', { selected: true }).textContent).toMatch(new RegExp(`^${next}`));
+    expect(isOpen(0, next)).toBe(true);
   });
 });
 
@@ -148,6 +191,16 @@ describe('advanced Pins card', () => {
   const FOOD = 'Food and Drink';
   const openGroup = (name: string) => fireEvent.click(card(0).getByRole('button', { name: new RegExp(`^${name}`) }));
 
+  it('big sections show their types in sub-groups', async () => {
+    render(<App />);
+    toggleAdvanced();
+    openGroup('Other amenities');
+    const other = card(0).getByRole('region', { name: 'Other amenities' });
+    expect(within(other).getByText(/^Money & banking · \d+$/)).toBeTruthy();
+    // the rows of big groups are built a batch at a time
+    expect(await within(other).findByText(/^Offices · \d+$/)).toBeTruthy();
+  });
+
   it('groups by section, with Food and Drink open', () => {
     render(<App />);
     toggleAdvanced();
@@ -175,6 +228,19 @@ describe('advanced Pins card', () => {
     fireEvent.click(row.getByRole('switch', { name: 'Show Cafe' }));
     expect(store().pinOf('amenity=cafe').on).toBe(false);
     expect(row.getAllByText('off')).toHaveLength(2);
+  });
+
+  it('shows the default zooms for reference, bold when changed', () => {
+    render(<App />);
+    toggleAdvanced();
+    const cafe = pinTypes.find((t) => t.id === 'amenity=cafe')!;
+    const row = screen.getByTestId('pin-row-amenity=cafe');
+    const hints = () => [...row.querySelectorAll('.zdefault')];
+    expect(hints().map((h) => h.textContent)).toEqual([`default ${cafe.pinZoom}`, `default ${cafe.nameZoom}`]);
+    expect(hints().some((h) => h.classList.contains('changed'))).toBe(false);
+    fireEvent.click(within(row).getByRole('button', { name: 'Cafe pin zoom: later' }));
+    expect(hints()[0].classList.contains('changed')).toBe(true);
+    expect(hints()[0].textContent).toBe(`default ${cafe.pinZoom}`);
   });
 
   it('types without a name show a dash and their name stepper is off', () => {

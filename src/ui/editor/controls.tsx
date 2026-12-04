@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 
 import { EyeIcon, EyeOffIcon } from '../icons';
 
@@ -8,15 +8,17 @@ export function CardFrame({
   advanced,
   title,
   children,
+  ref,
 }: {
   tint: string;
   advanced: boolean;
   title: string;
   children: ReactNode;
+  ref?: Ref<HTMLElement>;
 }) {
   return (
-    <article className="card" style={{ ['--tint' as string]: tint }} aria-label={title}>
-      <div className="card-scroll">
+    <article ref={ref} className="card" style={{ ['--tint' as string]: tint }} aria-label={title}>
+      <div className={`card-scroll${advanced ? ' advanced' : ''}`}>
         <div className="eyebrow">{advanced ? 'Advanced settings' : 'Basic settings'}</div>
         <h2>{title}</h2>
         {children}
@@ -114,6 +116,8 @@ export function CollapsibleGroup({
   count,
   extra,
   trailing,
+  groupKey,
+  focused = false,
   children,
 }: {
   open: boolean;
@@ -124,11 +128,15 @@ export function CollapsibleGroup({
   extra?: ReactNode;
   /** After the count (the eye button). */
   trailing?: ReactNode;
+  /** Names the group for {@link scrollToGroup}. */
+  groupKey?: string;
+  /** The group the ruler points at: its border glows. */
+  focused?: boolean;
   children: ReactNode;
 }) {
   const bodyId = useId();
   return (
-    <section className={`gbox${open ? ' open' : ''}`} aria-label={title}>
+    <section className={`gbox${open ? ' open' : ''}${focused ? ' focused' : ''}`} aria-label={title} data-group={groupKey}>
       <div className="ghead">
         <button type="button" className="gtoggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
           <span className="chev" aria-hidden="true">

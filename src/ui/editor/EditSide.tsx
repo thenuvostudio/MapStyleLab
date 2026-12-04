@@ -1,49 +1,109 @@
 import './editor.css';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { basicPinCategories, pinTypes } from '../../data/pins';
+import { categories, colorCountOf } from '../../data/categories';
+import { basicPinCategories, pinCategories, pinTypesOf } from '../../data/pins';
 import { browserFileService, type FileService } from '../../io/fileService';
+import type { PinState } from '../../io/styleXml';
 import { pinSelectors, useStyleStore } from '../../state/styleStore';
 import { MenuIcon, SlidersIcon } from '../icons';
-import { allColorCount, basicColorCount, CARD_TINTS } from './cardData';
+import { basicColorCount, CARD_TINTS } from './cardData';
 import { ColorsCard } from './ColorsCard';
 import { Cylinder } from './Cylinder';
-import { PinsCard } from './PinsCard';
+import { DEFAULT_PIN_CATEGORY, PinsCard } from './PinsCard';
 import { Ruler, type RulerStop } from './Ruler';
 import { ToolsDialog } from './ToolsDialog';
+
+/** A ruler stop: a whole card, or (advanced) one category of a card. */
+interface Stop extends RulerStop {
+  readonly card: number;
+  /** Advanced: the pin category id or colour category number to open. */
+  readonly focus?: string | number;
+}
+
+/** Advanced: the stop each card starts on (Food and Drink; the first colours). */
+const FIRST_STOPS: readonly number[] = [
+  Math.max(
+    pinCategories.findIndex((c) => c.id === DEFAULT_PIN_CATEGORY),
+    0,
+  ),
+  pinCategories.length,
+];
+
+function advancedStops(pins: Readonly<Record<string, PinState>>): Stop[] {
+  return [
+    ...pinCategories.map((c) => {
+      const types = pinTypesOf(c.id);
+      const shown = types.filter((t) => pins[t.id].on).length;
+      return { label: c.label, count: `Pins · ${shown}/${types.length} shown`, tint: CARD_TINTS[0], card: 0, focus: c.id };
+    }),
+    ...categories.map((c) => ({
+      label: c.title,
+      count: `Colors · ${colorCountOf(c)} colours`,
+      tint: CARD_TINTS[1],
+      card: 1,
+      focus: c.num,
+    })),
+  ];
+}
 
 /**
  * The edit side: the Pins and Colors cards on a turning cylinder, the ruler
  * along the bottom, and the Advanced settings toggle and Tools menu at the
- * top right.
+ * top right. With Advanced settings on, the ruler lists every category of
+ * both cards: moving it turns to that category's card, opens the category
+ * and closes the one before.
  */
 export function EditSide({ files = browserFileService }: { files?: FileService }) {
-  const [index, setIndex] = useState(0);
+  const [stop, setStop] = useState(0);
   const [advanced, setAdvanced] = useState(false);
   const [tools, setTools] = useState(false);
   const pins = useStyleStore((s) => s.pins);
+  /** Advanced: the stop each card was last on, to come back to it. */
+  const lastStops = useRef([...FIRST_STOPS]);
 
   const categoriesOn = basicPinCategories.filter((c) => pinSelectors.categoryOn(pins, c.id)).length;
-  const stops: RulerStop[] = [
-    {
-      label: 'Pins',
-      count: advanced
-        ? `${pinSelectors.shownCount(pins)} of ${pinTypes.length} types`
-        : `${categoriesOn} of ${basicPinCategories.length} shown`,
-      tint: CARD_TINTS[0],
-    },
-    { label: 'Colors', count: `${advanced ? allColorCount : basicColorCount} colours`, tint: CARD_TINTS[1] },
-  ];
+  const stops: Stop[] = advanced
+    ? advancedStops(pins)
+    : [
+        { label: 'Pins', count: `${categoriesOn} of ${basicPinCategories.length} shown`, tint: CARD_TINTS[0], card: 0 },
+        { label: 'Colors', count: `${basicColorCount} colours`, tint: CARD_TINTS[1], card: 1 },
+      ];
+  const current = stops[Math.min(stop, stops.length - 1)];
+  const card = current.card;
+
+  const goStop = (i: number) => {
+    setStop(i);
+    if (advanced) lastStops.current[stops[i].card] = i;
+  };
+  // the cards turned (dragged): advanced goes back to the category last used on that card
+  const goCard = (c: number) => {
+    if (c === card) return;
+    setStop(advanced ? lastStops.current[c] : c);
+  };
+  const toggleAdvanced = () => {
+    const next = !advanced;
+    setAdvanced(next);
+    setStop(next ? lastStops.current[card] : card);
+  };
 
   return (
     <section className="edit-side" aria-label="Editor">
       <Cylinder
-        index={index}
-        onIndexChange={setIndex}
+        index={card}
+        onIndexChange={goCard}
         faces={[
-          <PinsCard key={`pins-${advanced}`} advanced={advanced} />,
-          <ColorsCard key={`colors-${advanced}`} advanced={advanced} />,
+          <PinsCard
+            key={`pins-${advanced}`}
+            advanced={advanced}
+            focus={advanced && card === 0 ? (current.focus as string) : undefined}
+          />,
+          <ColorsCard
+            key={`colors-${advanced}`}
+            advanced={advanced}
+            focus={advanced && card === 1 ? (current.focus as number) : undefined}
+          />,
         ]}
       />
       <div className="top-right">
@@ -53,7 +113,7 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
           aria-label="Advanced settings"
           aria-pressed={advanced}
           data-tooltip={advanced ? 'Advanced settings: on' : 'Advanced settings'}
-          onClick={() => setAdvanced((a) => !a)}
+          onClick={toggleAdvanced}
         >
           <SlidersIcon />
         </button>
@@ -61,7 +121,7 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
           <MenuIcon />
         </button>
       </div>
-      <Ruler stops={stops} index={index} onGo={setIndex} />
+      <Ruler stops={stops} index={stop} onGo={goStop} label={advanced ? 'Categories' : 'Cards'} />
       {tools && <ToolsDialog files={files} onClose={() => setTools(false)} />}
     </section>
   );

@@ -1,14 +1,19 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { categories, colorCountOf, hasVariants, itemsOf } from '../../data/categories';
 import { basicColorGroups, CARD_TINTS } from './cardData';
 import { useStyleStore } from '../../state/styleStore';
 import { ColorRow } from './ColorRow';
 import { CardFrame, CollapsibleGroup, GroupLabel, Segment } from './controls';
+import { useRulerFocus } from './scrollToGroup';
 
-/** The Colors card; [advanced] shows all the style's colours. */
-export function ColorsCard({ advanced }: { advanced: boolean }) {
-  return advanced ? <AdvancedColors /> : <BasicColors />;
+/**
+ * The Colors card; [advanced] shows all the style's colours. [focus] is the
+ * category number the ruler points at (advanced only): it opens, and the
+ * others close.
+ */
+export function ColorsCard({ advanced, focus }: { advanced: boolean; focus?: number }) {
+  return advanced ? <AdvancedColors focus={focus} /> : <BasicColors />;
 }
 
 /** Day / Night: which colours the card edits and the map shows. */
@@ -68,9 +73,18 @@ function VariantSwitch({ num, modes }: { num: number; modes: readonly string[] }
   );
 }
 
-function AdvancedColors() {
+function AdvancedColors({ focus }: { focus?: number }) {
+  const card = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<ReadonlySet<number>>(new Set([1, 2]));
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set(focus === undefined ? [1] : [focus]));
+  // the ruler moved to another category: clear the search, glide to it, then
+  // open it and close the rest
+  const [focused, setFocused] = useState(focus);
+  if (focus !== focused) {
+    setFocused(focus);
+    if (focus !== undefined) setQuery('');
+  }
+  useRulerFocus(focus, card, (f) => setOpen(new Set([f])));
   const q = query.trim().toLowerCase();
 
   const sections = categories.flatMap((cat) => {
@@ -82,7 +96,9 @@ function AdvancedColors() {
     return [
       <CollapsibleGroup
         key={cat.num}
+        groupKey={String(cat.num)}
         open={q !== '' || open.has(cat.num)}
+        focused={cat.num === focus}
         onToggle={() =>
           setOpen((o) => {
             const next = new Set(o);
@@ -108,7 +124,7 @@ function AdvancedColors() {
   });
 
   return (
-    <CardFrame tint={CARD_TINTS[1]} advanced title="Colors">
+    <CardFrame ref={card} tint={CARD_TINTS[1]} advanced title="Colors">
       <DayNightSwitch />
       <input
         type="search"
