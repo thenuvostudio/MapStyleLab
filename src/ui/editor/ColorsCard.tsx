@@ -11,9 +11,25 @@ export function ColorsCard({ advanced }: { advanced: boolean }) {
   return advanced ? <AdvancedColors /> : <BasicColors />;
 }
 
+/** Day / Night: which colours the card edits and the map shows. */
+function DayNightSwitch() {
+  const night = useStyleStore((s) => s.nightMode);
+  return (
+    <div className="day-night">
+      <Segment
+        label="Day or night colours"
+        options={['Day', 'Night']}
+        selected={night ? 1 : 0}
+        onSelect={(i) => useStyleStore.getState().setNightMode(i === 1)}
+      />
+    </div>
+  );
+}
+
 function BasicColors() {
   return (
     <CardFrame tint={CARD_TINTS[1]} advanced={false} title="Colors">
+      <DayNightSwitch />
       {basicColorGroups.map(([title, items]) => (
         <div key={title}>
           <GroupLabel>{title}</GroupLabel>
@@ -93,6 +109,7 @@ function AdvancedColors() {
 
   return (
     <CardFrame tint={CARD_TINTS[1]} advanced title="Colors">
+      <DayNightSwitch />
       <input
         type="search"
         className="search"

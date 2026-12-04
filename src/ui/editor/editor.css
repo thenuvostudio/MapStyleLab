@@ -481,6 +481,15 @@
   margin: 4px 0 6px;
 }
 
+.day-night {
+  margin: 0 0 8px;
+}
+
+.color-row .shared {
+  font-size: 12px;
+  color: var(--fg-soft);
+}
+
 .nothing {
   font-size: 13px;
   color: var(--fg-soft);
@@ -744,6 +753,7 @@
 .picker-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 14px;
 }
 

@@ -5,7 +5,9 @@ import { NO_NAME, pinTypes } from '../data/pins';
 import { DEFAULT_FILE_NAME, formatPinValue, parsePinValue } from '../io/styleXml';
 import { initialStyle, useStyleStore } from '../state/styleStore';
 
+/** Day colours; every one is saved again for night. */
 const COLOR_CONSTANTS = 159 + 12;
+const ALL_COLOR_CONSTANTS = COLOR_CONSTANTS * 2;
 const PIN_CONSTANTS = pinTypes.length;
 /** The saved value of [id]'s default settings. */
 const defaultValue = (id: string) => formatPinValue(pinTypes.find((t) => t.id === id)!);
@@ -47,9 +49,12 @@ describe('style XML', () => {
     expect(doc.documentElement.getAttribute('name')).toBe('MapStyleLab');
     const total = categories.reduce((n, c) => n + colorCountOf(c) * (hasVariants(c) ? 2 : 1), 0);
     expect(total).toBe(COLOR_CONSTANTS);
-    expect(constantsIn(xml)).toHaveLength(COLOR_CONSTANTS + PIN_CONSTANTS);
+    expect(constantsIn(xml)).toHaveLength(ALL_COLOR_CONSTANTS + PIN_CONSTANTS);
     expect(xml).toContain('name="osmEditor.c2.water" value="#aad3df"');
     expect(xml).toContain('name="osmEditor.c8.motorway.lowZoom" value="#e66e89"');
+    // night colours default to OsmAnd's
+    expect(xml).toContain('name="osmEditor.c2.water.night" value="#103866"');
+    expect(xml).toContain('name="osmEditor.c8.motorway.lowZoom.night" value="#b44036"');
     for (const id of ['amenity=restaurant', 'highway=traffic_signals', 'historic=memorial', 'marker']) {
       expect(xml).toContain(`name="osmEditor.pin.${id}" value="${defaultValue(id)}"`);
     }
@@ -61,7 +66,11 @@ describe('style XML', () => {
     for (const cat of categories) {
       for (const item of itemsOf(cat)) {
         store().setColor(cat.num, item.key, hex(0x010305 * ++n));
-        if (hasVariants(cat)) store().setColor(cat.num, item.key, hex(0x020507 * ++n), true);
+        store().setColor(cat.num, item.key, hex(0x030201 * ++n), false, true);
+        if (hasVariants(cat)) {
+          store().setColor(cat.num, item.key, hex(0x020507 * ++n), true);
+          store().setColor(cat.num, item.key, hex(0x070102 * ++n), true, true);
+        }
       }
     }
     pinTypes.forEach((t, i) => {
@@ -69,12 +78,15 @@ describe('style XML', () => {
       if (i % 3 === 0) store().setPinsOn([t.id], !store().pinOf(t.id).on);
     });
     const exported = store().exportXml();
-    const before = { standard: store().standard, lowZoom: store().lowZoom, pins: store().pins };
+    const { standard, lowZoom, night, lowZoomNight, pins } = store();
+    const before = { standard, lowZoom, night, lowZoomNight, pins };
 
     fresh();
     expect(store().importXml('style.xml', exported)).toEqual({ colors: COLOR_CONSTANTS, pins: PIN_CONSTANTS, missing: 0 });
     expect(store().standard).toEqual(before.standard);
     expect(store().lowZoom).toEqual(before.lowZoom);
+    expect(store().night).toEqual(before.night);
+    expect(store().lowZoomNight).toEqual(before.lowZoomNight);
     expect(store().pins).toEqual(before.pins);
     expect(store().dirty).toBe(false);
     expect(store().fileName).toBe('style.xml');
@@ -121,7 +133,7 @@ describe('style XML', () => {
     expect(store().colorOf(2, 'water')).toBe('#123456');
     expect(store().pinOf('amenity=cafe')).toEqual(defaultPin('amenity=cafe'));
     // and saving adds the pins to it
-    expect(constantsIn(store().exportXml())).toHaveLength(COLOR_CONSTANTS + PIN_CONSTANTS);
+    expect(constantsIn(store().exportXml())).toHaveLength(ALL_COLOR_CONSTANTS + PIN_CONSTANTS);
   });
 
   it('saving writes edits back into the imported file and keeps the rest', () => {
@@ -149,8 +161,8 @@ describe('style XML', () => {
     expect(out).toContain('name="osmEditor.pin.amenity=pub" value="on,15,15"');
     // values missing from the file are appended
     expect(out).toContain('name="osmEditor.c17.route" value="#778899"');
-    // land is held by the style's own defaultColor, so it gets no constant
-    expect(constantsIn(out)).toHaveLength(COLOR_CONSTANTS - 1 + PIN_CONSTANTS);
+    // land (day and night) is held by the style's own defaultColor, so it gets no constants
+    expect(constantsIn(out)).toHaveLength(ALL_COLOR_CONSTANTS - 2 + PIN_CONSTANTS);
 
     // and the result imports back identically
     fresh();
@@ -166,6 +178,6 @@ describe('style XML', () => {
     expect(store().fileName).toBe('map.osm');
     const out = store().exportXml();
     expect(out).toContain('<node id="1"/>');
-    expect(constantsIn(out)).toHaveLength(COLOR_CONSTANTS + PIN_CONSTANTS);
+    expect(constantsIn(out)).toHaveLength(ALL_COLOR_CONSTANTS + PIN_CONSTANTS);
   });
 });

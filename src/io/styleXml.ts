@@ -5,14 +5,16 @@
  * The file is an OsmAnd-style rendering file (`<renderingStyle>`). Every
  * editor value is a `<renderingConstant>`:
  *
- * - colour: `osmEditor.c<category>.<key>[.lowZoom]` = `#rrggbb`
+ * - colour: `osmEditor.c<category>.<key>[.lowZoom][.night]` = `#rrggbb`
  * - pin:    `osmEditor.pin.<tag>` = `on|off,<pinZoom>,<nameZoom|none>`
  *
  * A real OsmAnd style (e.g. Minimalist.render.xml) is read and written
  * through its own colour attributes and POI rules instead (see
  * osmandStyle.ts and osmandMapping.ts); those win over the constants above,
  * which then only remember what OsmAnd can't hold (e.g. the zooms of a
- * hidden pin, or colours the style doesn't have).
+ * hidden pin, or colours the style doesn't have). Night colours are read
+ * from the style's night values; a colour with none uses its day colour at
+ * night, as OsmAnd does.
  *
  * Anything else in an imported file is kept untouched when saving. Files
  * from the Flutter version (colours only) still load; their pins keep the
@@ -27,13 +29,14 @@ export const DEFAULT_FILE_NAME = 'mapstylelab.render.xml';
 
 const PREFIX = 'osmEditor.';
 const LOW_SUFFIX = '.lowZoom';
+const NIGHT_SUFFIX = '.night';
 const PIN_PREFIX = `${PREFIX}pin.`;
 
 /** Store id of a colour: `c8.motorway`. */
 export const colorId = (num: number, key: string): string => `c${num}.${key}`;
 
-export const constantName = (num: number, key: string, lowZoom = false): string =>
-  `${PREFIX}${colorId(num, key)}${lowZoom ? LOW_SUFFIX : ''}`;
+export const constantName = (num: number, key: string, lowZoom = false, night = false): string =>
+  `${PREFIX}${colorId(num, key)}${lowZoom ? LOW_SUFFIX : ''}${night ? NIGHT_SUFFIX : ''}`;
 
 export const pinConstantName = (id: string): string => `${PIN_PREFIX}${id}`;
 
@@ -49,6 +52,11 @@ export interface ParsedStyle {
   /** Keyed by colour id (`c8.motorway`), lowercase `#rrggbb`. */
   readonly standard: Record<string, string>;
   readonly lowZoom: Record<string, string>;
+  /** Night values of [standard] and [lowZoom]. */
+  readonly night: Record<string, string>;
+  readonly lowZoomNight: Record<string, string>;
+  /** Colour ids whose night value the style shares with other colours. */
+  readonly nightShared: string[];
   /** Keyed by pin type id (`amenity=cafe`). */
   readonly pins: Record<string, PinState>;
   /** Colour values (standard + low zoom) the file has no value for. */
@@ -57,7 +65,7 @@ export interface ParsedStyle {
 
 /** What {@link writeStyle} needs to know about the current style. */
 export interface StyleValues {
-  colorOf(num: number, key: string, lowZoom?: boolean): string;
+  colorOf(num: number, key: string, lowZoom?: boolean, night?: boolean): string;
   pinOf(id: string): PinState;
 }
 
@@ -129,6 +137,9 @@ export function parseStyle(text: string): ParsedStyle {
   const doc = parseDocument(text);
   const standard: Record<string, string> = {};
   const lowZoom: Record<string, string> = {};
+  const night: Record<string, string> = {};
+  const lowZoomNight: Record<string, string> = {};
+  const nightShared: string[] = [];
   const pins: Record<string, PinState> = {};
   for (const el of Array.from(doc.getElementsByTagName('*'))) {
     const name = el.getAttribute('name');
@@ -143,15 +154,14 @@ export function parseStyle(text: string): ParsedStyle {
     const color = parseColorValue(value);
     if (color == null) continue;
     let key = name.slice(PREFIX.length);
+    const isNight = key.endsWith(NIGHT_SUFFIX);
+    if (isNight) key = key.slice(0, -NIGHT_SUFFIX.length);
     const low = key.endsWith(LOW_SUFFIX);
     if (low) key = key.slice(0, -LOW_SUFFIX.length);
     const variants = knownColorIds.get(key);
     if (variants === undefined) continue;
-    if (low) {
-      if (variants) lowZoom[key] = color;
-    } else {
-      standard[key] = color;
-    }
+    if (low && !variants) continue;
+    (isNight ? (low ? lowZoomNight : night) : low ? lowZoom : standard)[key] = color;
   }
 
   // a real OsmAnd style: its own colours and POI rules win
@@ -160,20 +170,30 @@ export function parseStyle(text: string): ParsedStyle {
   for (const cat of categories) {
     for (const item of itemsOf(cat)) {
       const id = colorId(cat.num, item.key);
-      const std = osm.readColor(osmandColorNames[id] ?? []);
+      const names = osmandColorNames[id] ?? [];
+      const std = osm.readColor(names);
       if (std != null) standard[id] = std;
       else if (!(id in standard)) missing++;
+      // night: the style's night value, else its day colour (what OsmAnd shows)
+      const n = osm.readNight(names);
+      if (n) night[id] = n.color;
+      else if (std != null) night[id] = std;
+      if (n?.shared) nightShared.push(id);
       if (!hasVariants(cat)) continue;
-      const low = osm.readColor(osmandLowZoomNames[id] ?? []);
+      const lowNames = osmandLowZoomNames[id] ?? [];
+      const low = osm.readColor(lowNames);
       if (low != null) lowZoom[id] = low;
       else if (!(id in lowZoom)) missing++;
+      const ln = osm.readNight(lowNames);
+      if (ln) lowZoomNight[id] = ln.color;
+      else if (low != null) lowZoomNight[id] = low;
     }
   }
   for (const t of pinTypes) {
     const pin = osm.readPin(t.id, pins[t.id] ?? t);
     if (pin != null) pins[t.id] = pin;
   }
-  return { standard, lowZoom, pins, missing };
+  return { standard, lowZoom, night, lowZoomNight, nightShared, pins, missing };
 }
 
 /** Every constant the editor writes, in file order. */
@@ -184,8 +204,13 @@ function* constants(values: StyleValues): Generator<{ name: string; value: strin
       const comment = first ? `${String(cat.num).padStart(2, '0')} ${cat.title}` : undefined;
       first = false;
       yield { name: constantName(cat.num, item.key), value: values.colorOf(cat.num, item.key), comment };
+      yield { name: constantName(cat.num, item.key, false, true), value: values.colorOf(cat.num, item.key, false, true) };
       if (hasVariants(cat)) {
         yield { name: constantName(cat.num, item.key, true), value: values.colorOf(cat.num, item.key, true) };
+        yield {
+          name: constantName(cat.num, item.key, true, true),
+          value: values.colorOf(cat.num, item.key, true, true),
+        };
       }
     }
   }
@@ -248,16 +273,24 @@ function writeInto(baseXml: string, values: StyleValues): string {
     linked.add(constant);
     if (value !== before) osm.writeColor(names, value);
   };
+  const writeNight = (names: readonly string[] | undefined, constant: string, value: string, before?: string) => {
+    if (!names || !osm.canHoldNight(names)) return;
+    linked.add(constant);
+    if (value !== before) osm.writeNight(names, value);
+  };
   for (const cat of categories) {
     for (const item of itemsOf(cat)) {
       const id = colorId(cat.num, item.key);
-      writeColor(osmandColorNames[id], constantName(cat.num, item.key), values.colorOf(cat.num, item.key), imported.standard[id]);
+      const { num, key } = { num: cat.num, key: item.key };
+      writeColor(osmandColorNames[id], constantName(num, key), values.colorOf(num, key), imported.standard[id]);
+      writeNight(osmandColorNames[id], constantName(num, key, false, true), values.colorOf(num, key, false, true), imported.night[id]);
       if (hasVariants(cat)) {
-        writeColor(
+        writeColor(osmandLowZoomNames[id], constantName(num, key, true), values.colorOf(num, key, true), imported.lowZoom[id]);
+        writeNight(
           osmandLowZoomNames[id],
-          constantName(cat.num, item.key, true),
-          values.colorOf(cat.num, item.key, true),
-          imported.lowZoom[id],
+          constantName(num, key, true, true),
+          values.colorOf(num, key, true, true),
+          imported.lowZoomNight[id],
         );
       }
     }

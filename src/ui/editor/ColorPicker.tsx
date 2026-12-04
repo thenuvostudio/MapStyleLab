@@ -3,18 +3,21 @@ import { HexColorInput, HexColorPicker } from 'react-colorful';
 
 /**
  * Colour picker dialog. Every change is applied live through [onChange];
- * Done, Escape or a click outside closes it.
+ * Done, Escape or a click outside closes it and keeps the change. Cancel
+ * closes it through [onCancel], which puts back the colour it opened with.
  */
 export function ColorPicker({
   label,
   color,
   onChange,
   onClose,
+  onCancel,
 }: {
   label: string;
   color: string;
   onChange: (hex: string) => void;
   onClose: () => void;
+  onCancel: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -45,6 +48,9 @@ export function ColorPicker({
         <HexColorInput color={color} onChange={onChange} prefixed aria-label={`${label} hex value`} />
       </label>
       <div className="picker-actions">
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
         <button type="button" onClick={onClose}>
           Done
         </button>

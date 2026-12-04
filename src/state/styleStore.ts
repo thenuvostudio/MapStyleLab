@@ -3,12 +3,15 @@
  * (ported from lib/state/style_controller.dart and pin_controller.dart).
  *
  * Colours are namespaced by category (`c8.residential` ≠ `c1.residential`).
- * Categories with a Low zoom variant keep a second, independent set of values.
- * Both colours and pins are saved in the style XML.
+ * Categories with a Low zoom variant keep a second, independent set of values,
+ * and every colour has a night value too (OsmAnd's night mode). Both colours
+ * and pins are saved in the style XML.
  */
 import { create } from 'zustand';
 
 import { categories, hasVariants, itemsOf, parseHex, type StyleCategory } from '../data/categories';
+import { nightLowZoomDefaults, nightStandardDefaults } from '../data/nightDefaults.generated';
+import { nightOverrides } from '../data/nightOverrides';
 import { NO_NAME, PIN_ZOOM_MAX, PIN_ZOOM_MIN, pinTypes, pinTypesOf } from '../data/pins';
 import {
   colorId,
@@ -33,6 +36,13 @@ type Pins = Readonly<Record<string, PinState>>;
 export interface StyleState {
   readonly standard: Colors;
   readonly lowZoom: Colors;
+  /** Night values of [standard] and [lowZoom]. */
+  readonly night: Colors;
+  readonly lowZoomNight: Colors;
+  /** True while the Colors card edits, and the map shows, the night colours. */
+  readonly nightMode: boolean;
+  /** Colour ids whose night value the imported style shares with other colours. */
+  readonly nightShared: Readonly<Record<string, true>>;
   /** Category num → 0 = standard, 1 = low zoom. */
   readonly variant: Readonly<Record<number, number>>;
   readonly pins: Pins;
@@ -43,14 +53,17 @@ export interface StyleState {
   /** True when there are edits that have not been saved. */
   readonly dirty: boolean;
 
-  colorOf(num: number, key: string, lowZoom?: boolean): string;
-  /** Colour of [key] in the variant currently shown for category [num]. */
+  colorOf(num: number, key: string, lowZoom?: boolean, night?: boolean): string;
+  /** The colour the map preview uses: day or night, as [nightMode] says. */
+  previewColorOf(num: number, key: string, lowZoom?: boolean): string;
+  /** Colour of [key] in the variant (and day / night) currently shown for category [num]. */
   shownColor(num: number, key: string): string;
-  setColor(num: number, key: string, hex: string, lowZoom?: boolean): void;
+  setColor(num: number, key: string, hex: string, lowZoom?: boolean, night?: boolean): void;
   setShownColor(num: number, key: string, hex: string): void;
+  setNightMode(on: boolean): void;
   variantOf(num: number): number;
   setVariant(num: number, variant: number): void;
-  /** Resets every colour of the category, in both variants. */
+  /** Resets every colour of the category, in both variants, day and night. */
   resetCategory(num: number): void;
 
   pinOf(id: string): PinState;
@@ -78,26 +91,51 @@ const categoryOf = (num: number): StyleCategory => {
   return cat;
 };
 
-function categoryDefaults(cat: StyleCategory): { standard: Record<string, string>; lowZoom: Record<string, string> } {
-  const standard: Record<string, string> = {};
-  const lowZoom: Record<string, string> = {};
-  for (const item of itemsOf(cat)) {
-    const id = colorId(cat.num, item.key);
-    standard[id] = item.defaultHex.toLowerCase();
-    if (hasVariants(cat)) lowZoom[id] = (item.lowZoomHex ?? item.defaultHex).toLowerCase();
-  }
-  return { standard, lowZoom };
+interface ColorSets {
+  standard: Record<string, string>;
+  lowZoom: Record<string, string>;
+  night: Record<string, string>;
+  lowZoomNight: Record<string, string>;
 }
 
-function defaultColors(): { standard: Record<string, string>; lowZoom: Record<string, string> } {
-  const standard: Record<string, string> = {};
-  const lowZoom: Record<string, string> = {};
+/**
+ * A category's default colours. Night defaults are OsmAnd's own night
+ * colours (from default.render.xml) where it has them, else the day colour,
+ * as OsmAnd does.
+ */
+function categoryDefaults(cat: StyleCategory): ColorSets {
+  const d: ColorSets = { standard: {}, lowZoom: {}, night: {}, lowZoomNight: {} };
+  for (const item of itemsOf(cat)) {
+    const id = colorId(cat.num, item.key);
+    d.standard[id] = item.defaultHex.toLowerCase();
+    d.night[id] = nightOverrides[id] ?? nightStandardDefaults[id] ?? d.standard[id];
+    if (hasVariants(cat)) {
+      d.lowZoom[id] = (item.lowZoomHex ?? item.defaultHex).toLowerCase();
+      d.lowZoomNight[id] = nightLowZoomDefaults[id] ?? nightStandardDefaults[id] ?? d.lowZoom[id];
+    }
+  }
+  return d;
+}
+
+function defaultColors(): ColorSets {
+  const all: ColorSets = { standard: {}, lowZoom: {}, night: {}, lowZoomNight: {} };
   for (const cat of categories) {
     const d = categoryDefaults(cat);
-    Object.assign(standard, d.standard);
-    Object.assign(lowZoom, d.lowZoom);
+    for (const k of ['standard', 'lowZoom', 'night', 'lowZoomNight'] as const) Object.assign(all[k], d[k]);
   }
-  return { standard, lowZoom };
+  return all;
+}
+
+/** The colour set holding the [lowZoom] / [night] values. */
+const setKey = (lowZoom: boolean, night: boolean): keyof ColorSets =>
+  night ? (lowZoom ? 'lowZoomNight' : 'night') : lowZoom ? 'lowZoom' : 'standard';
+
+/** The two colour sets the map preview draws with now. */
+export function previewColors(s: Pick<StyleState, 'standard' | 'lowZoom' | 'night' | 'lowZoomNight' | 'nightMode'>): {
+  standard: Colors;
+  lowZoom: Colors;
+} {
+  return s.nightMode ? { standard: s.night, lowZoom: s.lowZoomNight } : { standard: s.standard, lowZoom: s.lowZoom };
 }
 
 export const defaultPins = (): Record<string, PinState> =>
@@ -117,6 +155,8 @@ const samePin = (a: PinState, b: PinState): boolean =>
 export function initialStyle() {
   return {
     ...defaultColors(),
+    nightMode: false,
+    nightShared: {},
     variant: {},
     pins: defaultPins(),
     baseXml: null,
@@ -142,30 +182,34 @@ export const useStyleStore = create<StyleState>()((set, get) => {
   return {
     ...initialStyle(),
 
-    colorOf(num, key, lowZoom = false) {
+    colorOf(num, key, lowZoom = false, night = false) {
       const id = colorId(num, key);
-      const { standard, lowZoom: low } = get();
-      const color = (lowZoom ? low[id] : undefined) ?? standard[id];
+      const state = get();
+      // a colour without a Low zoom variant uses its standard value at every zoom
+      const color = (lowZoom ? state[setKey(true, night)][id] : undefined) ?? state[setKey(false, night)][id];
       if (color === undefined) throw new RangeError(`Unknown colour ${id}`);
       return color;
     },
 
-    shownColor: (num, key) => get().colorOf(num, key, get().variantOf(num) === 1),
+    previewColorOf: (num, key, lowZoom = false) => get().colorOf(num, key, lowZoom, get().nightMode),
 
-    setColor(num, key, hex, lowZoom = false) {
+    shownColor: (num, key) => get().colorOf(num, key, get().variantOf(num) === 1, get().nightMode),
+
+    setColor(num, key, hex, lowZoom = false, night = false) {
       const id = colorId(num, key);
-      const { standard, lowZoom: low } = get();
-      if (!(id in standard)) throw new RangeError(`Unknown colour ${id}`);
+      const state = get();
+      if (!(id in state.standard)) throw new RangeError(`Unknown colour ${id}`);
       const value = parseHex(hex);
       if (value == null) throw new RangeError(`Not a #rrggbb colour: ${hex}`);
-      if (lowZoom && id in low) {
-        if (low[id] !== value) set({ lowZoom: { ...low, [id]: value }, dirty: true });
-      } else if (standard[id] !== value) {
-        set({ standard: { ...standard, [id]: value }, dirty: true });
-      }
+      const k = setKey(lowZoom && id in state.lowZoom, night);
+      if (state[k][id] !== value) set({ [k]: { ...state[k], [id]: value }, dirty: true });
     },
 
-    setShownColor: (num, key, hex) => get().setColor(num, key, hex, get().variantOf(num) === 1),
+    setShownColor: (num, key, hex) => get().setColor(num, key, hex, get().variantOf(num) === 1, get().nightMode),
+
+    setNightMode(on) {
+      if (get().nightMode !== on) set({ nightMode: on });
+    },
 
     variantOf: (num) => get().variant[num] ?? 0,
 
@@ -177,9 +221,12 @@ export const useStyleStore = create<StyleState>()((set, get) => {
 
     resetCategory(num) {
       const d = categoryDefaults(categoryOf(num));
+      const now = get();
       set({
-        standard: { ...get().standard, ...d.standard },
-        lowZoom: { ...get().lowZoom, ...d.lowZoom },
+        standard: { ...now.standard, ...d.standard },
+        lowZoom: { ...now.lowZoom, ...d.lowZoom },
+        night: { ...now.night, ...d.night },
+        lowZoomNight: { ...now.lowZoomNight, ...d.lowZoomNight },
         dirty: true,
       });
     },
@@ -209,9 +256,13 @@ export const useStyleStore = create<StyleState>()((set, get) => {
     importXml(name, text) {
       const parsed = parseStyle(text);
       // files without pins (e.g. from the Flutter version) get the default pins
+      const now = get();
       set({
-        standard: { ...get().standard, ...parsed.standard },
-        lowZoom: { ...get().lowZoom, ...parsed.lowZoom },
+        standard: { ...now.standard, ...parsed.standard },
+        lowZoom: { ...now.lowZoom, ...parsed.lowZoom },
+        night: { ...now.night, ...parsed.night },
+        lowZoomNight: { ...now.lowZoomNight, ...parsed.lowZoomNight },
+        nightShared: Object.fromEntries(parsed.nightShared.map((id) => [id, true] as const)),
         pins: { ...defaultPins(), ...parsed.pins },
         baseXml: text,
         fileName: name,

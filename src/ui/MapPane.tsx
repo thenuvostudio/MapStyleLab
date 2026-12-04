@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { MapLibreMap } from '../map/maplibre';
-import { useStyleStore } from '../state/styleStore';
+import { previewColors, useStyleStore } from '../state/styleStore';
 import { useEffect, useRef, useState } from 'react';
 
 import { applyColors, buildStyle, changedColorIds } from '../map/buildStyle';
@@ -15,7 +15,8 @@ type Failure = 'webgl' | 'tiles' | null;
 /**
  * The map side: a real OpenStreetMap map filling the whole pane, the app
  * title, and the zoom control. Scrolling on the map zooms it. The map is
- * drawn with the editor's colours and pins, and follows every edit.
+ * drawn with the editor's colours and pins, and follows every edit. With
+ * the Colors card's Night switch on, it shows the night colours.
  */
 export function MapPane() {
   const container = useRef<HTMLDivElement>(null);
@@ -33,7 +34,7 @@ export function MapPane() {
     try {
       map = new MapLibreMap({
         container: el,
-        style: buildStyle(applied.colorOf, applied.pinOf),
+        style: buildStyle(applied.previewColorOf, applied.pinOf),
         center: MAP_START.center,
         zoom: MAP_START.zoom,
         minZoom: MAP_MIN_ZOOM,
@@ -57,17 +58,20 @@ export function MapPane() {
     map.on('zoom', () => setLevel(map.getZoom()));
     const sync = () => {
       const now = useStyleStore.getState();
-      if (now.standard !== applied.standard || now.lowZoom !== applied.lowZoom) {
-        const changed = changedColorIds(applied, now);
-        applyColors(map, changed, now.colorOf);
-        refreshPinIcons(map, changed, now.colorOf);
+      // the preview shows the day or the night colours, as the Day/Night switch says
+      const before = previewColors(applied);
+      const after = previewColors(now);
+      if (after.standard !== before.standard || after.lowZoom !== before.lowZoom) {
+        const changed = changedColorIds(before, after);
+        applyColors(map, changed, now.previewColorOf);
+        refreshPinIcons(map, changed, now.previewColorOf);
       }
       if (now.pins !== applied.pins) applyPins(map, now.pinOf);
       applied = now;
     };
     // pin icons are drawn on demand, in the current colours
     map.on('styleimagemissing', (e) => {
-      addPinIcon(map, (e as { id: string }).id, useStyleStore.getState().colorOf);
+      addPinIcon(map, (e as { id: string }).id, useStyleStore.getState().previewColorOf);
     });
     map.on('load', () => {
       loaded = true;

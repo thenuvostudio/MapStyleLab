@@ -25,7 +25,8 @@ export interface PinSettings {
 
 interface ColorTarget {
   readonly el: Element;
-  readonly attr: 'attrColorValue' | 'value';
+  /** `attrColorValue` / `value`, or a rule's colour attribute (`color`, `textColor`, …). */
+  readonly attr: string;
 }
 
 interface Rule {
@@ -53,6 +54,19 @@ function literalColor(raw: string): string | null {
   return m8 ? `#${m8[2]}`.toLowerCase() : null;
 }
 
+/** `<apply_if nightMode="true" …>` (or `<apply>`). */
+const isNightApply = (el: Element): boolean =>
+  (el.localName === 'apply_if' || el.localName === 'apply') && el.getAttribute('nightMode') === 'true';
+
+/** Sets [hex] at [t], keeping an alpha prefix. */
+function setColor(t: ColorTarget, hex: string): void {
+  const alpha = aarrggbb.exec(t.el.getAttribute(t.attr)?.trim() ?? '')?.[1];
+  t.el.setAttribute(t.attr, alpha ? `#${alpha}${hex.slice(1)}` : hex);
+}
+
+/** A colour named for night mode (`openNatureColorNight`, `x_night`). */
+const NIGHT_NAMED = /night/i;
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
 
 export class OsmandStyle {
@@ -63,7 +77,10 @@ export class OsmandStyle {
   private readonly point: Element | null;
   private readonly text: Element | null;
 
+  private readonly doc: Document;
+
   constructor(doc: Document) {
+    this.doc = doc;
     for (const el of Array.from(doc.getElementsByTagName('renderingAttribute'))) {
       const name = el.getAttribute('name');
       if (name && !this.attributes.has(name)) this.attributes.set(name, el);
@@ -97,7 +114,7 @@ export class OsmandStyle {
   colorOf(name: string, depth = 0): string | null {
     const t = this.target(name);
     const raw = t?.el.getAttribute(t.attr)?.trim();
-    if (raw == null || depth > 10) return null;
+    if (raw == null || raw === '$null' || depth > 10) return null;
     return raw.startsWith('$') ? this.colorOf(raw.slice(1), depth + 1) : literalColor(raw);
   }
 
@@ -123,6 +140,144 @@ export class OsmandStyle {
       if (!t) continue;
       const alpha = aarrggbb.exec(t.el.getAttribute(t.attr)?.trim() ?? '')?.[1];
       t.el.setAttribute(t.attr, alpha ? `#${alpha}${hex.slice(1)}` : hex);
+    }
+  }
+
+  // ---- night colours ----
+
+  /**
+   * Where the night colour of [name] is stored, in this order:
+   * 1. its own `<case nightMode="true" attrColorValue>`;
+   * 2. an `<apply_if nightMode="true" attrColorValue>` inside its day case;
+   * 3. a companion named for night (`xColorNight`, `xDay` → `xNight`, `x_day` → `x_night`);
+   * 4. an `apply_if nightMode="true"` next to a map rule that uses `$name`
+   *    (e.g. grass, heath and grassland share `$openNatureColorNight`),
+   *    which is [shared] when other colours in that rule group use it too.
+   */
+  private nightTarget(name: string): (ColorTarget & { shared: boolean }) | null {
+    const attr = this.attributes.get(name);
+    if (attr) {
+      const night = Array.from(attr.children).filter(
+        (c) => c.localName === 'case' && c.getAttribute('nightMode') === 'true' && c.hasAttribute('attrColorValue'),
+      );
+      const own = night.find((c) => c.attributes.length === 2) ?? night[0];
+      if (own) return { el: own, attr: 'attrColorValue', shared: false };
+      const day = this.target(name)?.el;
+      const inner = day && Array.from(day.children).find((c) => isNightApply(c) && c.hasAttribute('attrColorValue'));
+      if (inner) return { el: inner, attr: 'attrColorValue', shared: false };
+    }
+    const companions = [`${name}Night`, `${name}_night`, name.replace(/Day$/, 'Night'), name.replace(/_day$/, '_night')];
+    for (const c of companions) {
+      if (c === name) continue;
+      const t = this.target(c);
+      if (t) return { ...t, shared: false };
+    }
+    return this.ruleNightTarget(name);
+  }
+
+  private ruleUses: Map<string, { el: Element; attr: string }> | null = null;
+
+  /** Case 4 of {@link nightTarget}. */
+  private ruleNightTarget(name: string): (ColorTarget & { shared: boolean }) | null {
+    if (!this.ruleUses) {
+      // first rule element using each `$name` as a colour, outside the colour definitions
+      this.ruleUses = new Map();
+      for (const el of Array.from(this.doc.getElementsByTagName('*'))) {
+        if (el.closest('renderingAttribute, renderingConstant')) continue;
+        for (const a of Array.from(el.attributes)) {
+          if (/color/i.test(a.name) && a.value.startsWith('$') && !this.ruleUses.has(a.value.slice(1))) {
+            this.ruleUses.set(a.value.slice(1), { el, attr: a.name });
+          }
+        }
+      }
+    }
+    const use = this.ruleUses.get(name);
+    if (!use || NIGHT_NAMED.test(name)) return null;
+    for (let p: Element | null = use.el; p && p !== this.doc.documentElement; p = p.parentElement) {
+      const apply = Array.from(p.children).find((c) => isNightApply(c) && c.hasAttribute(use.attr));
+      if (!apply || apply === use.el) continue;
+      const others = Array.from(p.querySelectorAll(`[${use.attr}]`)).filter(
+        (e) => e !== apply && e.getAttribute(use.attr) !== `$${name}`,
+      );
+      return { el: apply, attr: use.attr, shared: others.length > 0 };
+    }
+    return null;
+  }
+
+  /** The night colour [t] holds; a `$name` link is that colour as it looks at night. */
+  private nightValueAt(t: ColorTarget, depth: number): string | null {
+    const raw = t.el.getAttribute(t.attr)?.trim();
+    if (raw == null || raw === '$null' || depth > 10) return null;
+    if (!raw.startsWith('$')) return literalColor(raw);
+    const linked = raw.slice(1);
+    return this.nightOf(linked, depth + 1)?.color ?? this.colorOf(linked);
+  }
+
+  /**
+   * The night colour of [name], and whether it is shared with other colours
+   * (a night colour several use, like `openNatureColorNight`). A colour with
+   * no night value of its own whose day value links to another colour
+   * (`$motorwayRoadColor`) is that colour at night. Null when the style
+   * has no night colour for it (OsmAnd then uses the day colour).
+   */
+  nightOf(name: string, depth = 0): { color: string; shared: boolean } | null {
+    if (depth > 10) return null;
+    const t = this.nightTarget(name);
+    if (t) {
+      const color = this.nightValueAt(t, depth);
+      const raw = t.el.getAttribute(t.attr)?.trim() ?? '';
+      return color ? { color, shared: t.shared || (raw.startsWith('$') && NIGHT_NAMED.test(raw)) } : null;
+    }
+    const day = this.target(name);
+    const raw = day?.el.getAttribute(day.attr)?.trim() ?? '';
+    if (!raw.startsWith('$') || raw === '$null') return null;
+    const linked = this.nightOf(raw.slice(1), depth + 1);
+    return linked ? { color: linked.color, shared: false } : null;
+  }
+
+  /** The night colour of the first of [names] that has one. */
+  readNight(names: readonly string[]): { color: string; shared: boolean } | null {
+    for (const n of names) {
+      const v = this.nightOf(n);
+      if (v) return v;
+    }
+    return null;
+  }
+
+  /** True when a night colour of one of [names] can be read or added. */
+  canHoldNight(names: readonly string[]): boolean {
+    return names.some((n) => this.nightOf(n) != null || (this.attributes.has(n) && this.colorOf(n) != null));
+  }
+
+  /**
+   * Sets [hex] as the night colour of [names]:
+   * - a value linking to a colour named for night (shared) is changed where
+   *   that colour is defined, so everything sharing it follows;
+   * - a value linking to another colour (`$woodColor`) is replaced, so that
+   *   colour is left alone;
+   * - a colour definition without a night value of its own gets a
+   *   `<case nightMode="true">` before its first case.
+   */
+  writeNight(names: readonly string[], hex: string): void {
+    for (const n of names) {
+      if (this.nightOf(n)?.color === hex) continue;
+      const t = this.nightTarget(n);
+      if (t) {
+        const raw = t.el.getAttribute(t.attr)?.trim() ?? '';
+        const shared = raw.startsWith('$') && NIGHT_NAMED.test(raw) ? this.target(raw.slice(1)) : null;
+        setColor(shared ?? t, hex);
+        continue;
+      }
+      const attr = this.attributes.get(n);
+      if (!attr || this.colorOf(n) == null) continue;
+      const night = this.doc.createElementNS(attr.namespaceURI, 'case');
+      night.setAttribute('nightMode', 'true');
+      night.setAttribute('attrColorValue', hex);
+      const first = Array.from(attr.children).find((c) => c.localName === 'case')!;
+      const ws = first.previousSibling?.nodeType === 3 ? (first.previousSibling.nodeValue ?? '') : '';
+      const indent = ws.slice(ws.lastIndexOf('\n'));
+      attr.insertBefore(night, first);
+      if (indent.startsWith('\n')) attr.insertBefore(this.doc.createTextNode(indent), first);
     }
   }
 

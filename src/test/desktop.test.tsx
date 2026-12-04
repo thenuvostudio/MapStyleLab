@@ -114,6 +114,25 @@ describe('map colours', () => {
     expect(FakeMap.last.paintCalls).toEqual([]);
   });
 
+  it('switches to the night colours and back with the Day / Night switch', () => {
+    render(<App />);
+    act(() => FakeMap.last.fire('load'));
+    FakeMap.last.paintCalls = [];
+    act(() => useStyleStore.getState().setNightMode(true));
+    expect(FakeMap.last.paintCalls).toContainEqual(['background', 'background-color', '#121926']);
+    expect(FakeMap.last.paintCalls).toContainEqual(['water', 'fill-color', '#103866']);
+    // night edits show while Night is on; day edits wait
+    FakeMap.last.paintCalls = [];
+    act(() => useStyleStore.getState().setColor(2, 'water', '#010101', false, true));
+    expect(FakeMap.last.paintCalls).toContainEqual(['water', 'fill-color', '#010101']);
+    FakeMap.last.paintCalls = [];
+    act(() => useStyleStore.getState().setColor(2, 'water', '#020202'));
+    expect(FakeMap.last.paintCalls).toEqual([]);
+    act(() => useStyleStore.getState().setNightMode(false));
+    expect(FakeMap.last.paintCalls).toContainEqual(['water', 'fill-color', '#020202']);
+    expect(FakeMap.last.paintCalls).toContainEqual(['background', 'background-color', '#f2efe9']);
+  });
+
   it('follows an imported style file', () => {
     render(<App />);
     act(() => FakeMap.last.fire('load'));

@@ -255,6 +255,33 @@ describe('Colors cards', () => {
     expect(screen.queryByRole('dialog', { name: 'Water colour' })).toBeNull();
   });
 
+  it('Cancel puts back the colour the picker opened with', () => {
+    render(<App />);
+    showColors();
+    fireEvent.click(screen.getByTestId('hex-2.water'));
+    const picker = screen.getByRole('dialog', { name: 'Water colour' });
+    fireEvent.change(within(picker).getByLabelText('Water hex value'), { target: { value: '#123456' } });
+    fireEvent.change(within(picker).getByLabelText('Water hex value'), { target: { value: '#654321' } });
+    expect(store().colorOf(2, 'water')).toBe('#654321');
+    fireEvent.click(within(picker).getByText('Cancel'));
+    expect(screen.queryByRole('dialog', { name: 'Water colour' })).toBeNull();
+    expect(store().colorOf(2, 'water')).toBe('#aad3df');
+    expect(screen.getByTestId('hex-2.water').textContent).toBe('#aad3df');
+    // nothing was changed, so there is nothing to save
+    expect(store().dirty).toBe(false);
+  });
+
+  it('Cancel at night puts back the night colour only', () => {
+    render(<App />);
+    showColors();
+    fireEvent.click(card(1).getByRole('button', { name: 'Night' }));
+    fireEvent.click(screen.getByTestId('hex-2.water'));
+    fireEvent.change(screen.getByLabelText('Water hex value'), { target: { value: '#000000' } });
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(store().colorOf(2, 'water', false, true)).toBe('#103866');
+    expect(store().colorOf(2, 'water')).toBe('#aad3df');
+  });
+
   it('the swatch opens the picker too', () => {
     render(<App />);
     showColors();
@@ -288,6 +315,24 @@ describe('Colors cards', () => {
     fireEvent.change(screen.getByLabelText('Motorway hex value'), { target: { value: '#000000' } });
     expect(store().colorOf(8, 'motorway', true)).toBe('#000000');
     expect(store().colorOf(8, 'motorway')).toBe('#e892a2');
+  });
+
+  it('Day / Night switches the colours shown and edited, and marks shared night colours', () => {
+    useStyleStore.setState({ nightShared: { 'c2.water': true } });
+    render(<App />);
+    showColors();
+    expect(screen.getByTestId('hex-2.water').textContent).toBe('#aad3df');
+    expect(screen.queryByTestId('shared-2.water')).toBeNull();
+    fireEvent.click(card(1).getByRole('button', { name: 'Night' }));
+    expect(store().nightMode).toBe(true);
+    expect(screen.getByTestId('hex-2.water').textContent).toBe('#103866');
+    expect(screen.getByTestId('shared-2.water')).toBeTruthy();
+    expect(screen.getByTestId('color-2.water').title).toContain('same night colour');
+    expect(screen.getByTestId('color-2.water').className).not.toContain('not-shown');
+    fireEvent.click(screen.getByTestId('hex-2.water'));
+    fireEvent.change(screen.getByLabelText('Water hex value'), { target: { value: '#000000' } });
+    expect(store().colorOf(2, 'water', false, true)).toBe('#000000');
+    expect(store().colorOf(2, 'water')).toBe('#aad3df');
   });
 
   it('colours the map cannot show are dimmed, with the reason', () => {
