@@ -628,8 +628,9 @@
     rgba(205, 205, 210, 0.13) 62%,
     rgba(205, 205, 210, 0) 100%
   );
-  backdrop-filter: blur(18px) saturate(1.15);
+  /* -webkit- first: the build's minifier keeps only the last of the pair */
   -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
   mask-image: linear-gradient(to top, #000 0%, #000 38%, transparent 100%);
 }
 
