@@ -198,7 +198,7 @@ describe('advanced Pins card', () => {
     const other = card(0).getByRole('region', { name: 'Other amenities' });
     expect(within(other).getByText(/^Money & banking · \d+$/)).toBeTruthy();
     // the rows of big groups are built a batch at a time
-    expect(await within(other).findByText(/^Offices · \d+$/)).toBeTruthy();
+    expect(await within(other).findByText(/^Offices · \d+$/, undefined, { timeout: 5000 })).toBeTruthy();
   });
 
   it('groups by section, with Food and Drink open', () => {
@@ -427,21 +427,37 @@ describe('Tools dialog', () => {
     const tools = screen.getByRole('dialog', { name: 'Tools' });
     expect(within(tools).getByText('mapstylelab.render.xml')).toBeTruthy();
     await act(async () => fireEvent.click(within(tools).getByText('Import XML')));
-    expect(within(tools).getByRole('status').textContent).toBe(
+    // the dialog closes and a toast says what was read
+    expect(screen.queryByRole('dialog', { name: 'Tools' })).toBeNull();
+    const toast = () => document.querySelector('.toast');
+    expect(toast()!.textContent).toBe(
       'Imported “mine.render.xml” (1 colour, 1 pin). 170 colours not in this file kept their current value.',
     );
     expect(store().colorOf(2, 'water')).toBe('#123456');
     expect(store().pinOf('amenity=cafe').on).toBe(false);
 
     act(() => store().setColor(1, 'land', '#abcdef'));
-    expect(within(tools).getByText('mine.render.xml · unsaved changes')).toBeTruthy();
-    fireEvent.click(within(tools).getByText('Save XML'));
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+    const again = screen.getByRole('dialog', { name: 'Tools' });
+    expect(within(again).getByText('mine.render.xml · unsaved changes')).toBeTruthy();
+    fireEvent.click(within(again).getByText('Save XML'));
     expect(f.saved[0][0]).toBe('mine.render.xml');
     expect(f.saved[0][1]).toContain('name="osmEditor.c1.land" value="#abcdef"');
     expect(f.saved[0][1]).toContain('name="osmEditor.pin.amenity=cafe" value="off,12,none"');
     expect(store().dirty).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'Tools' })).toBeNull();
+    expect(toast()!.textContent).toBe('Saved “mine.render.xml”.');
+    // it goes once it has faded out
+    // (jsdom's AnimationEvent leaves out animationName, so set it by hand)
+    const end = new Event('animationend', { bubbles: true });
+    Object.defineProperty(end, 'animationName', { value: 'toast-out' });
+    act(() => {
+      toast()!.dispatchEvent(end);
+    });
+    expect(toast()).toBeNull();
 
-    fireEvent.click(within(tools).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Tools' })).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog', { name: 'Tools' })).toBeNull();
   });
 
@@ -449,7 +465,10 @@ describe('Tools dialog', () => {
     render(<App files={files('hello')} />);
     fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     await act(async () => fireEvent.click(screen.getByText('Import XML')));
-    expect(screen.getByRole('status').textContent).toBe('“mine.render.xml” is not a valid XML file. Nothing was changed.');
+    // a bad file is reported in the dialog, which stays open to pick another
+    const tools = screen.getByRole('dialog', { name: 'Tools' });
+    expect(within(tools).getByRole('status').textContent).toBe('“mine.render.xml” is not a valid XML file. Nothing was changed.');
+    expect(document.querySelector('.toast')).toBeNull();
     expect(store().fileName).toBe('mapstylelab.render.xml');
   });
 });

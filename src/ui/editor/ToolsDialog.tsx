@@ -11,8 +11,20 @@ function importMessage(name: string, r: ImportSummary): string {
   return r.missing > 0 ? `${read} ${plural(r.missing, 'colour')} not in this file kept their current value.` : read;
 }
 
-/** Import / save the style file. */
-export function ToolsDialog({ files, onClose }: { files: FileService; onClose: () => void }) {
+/**
+ * Import / save the style file. A finished import or save closes the dialog
+ * and reports through [onDone] (shown as a toast); a file that can't be read
+ * is reported here, so another can be picked.
+ */
+export function ToolsDialog({
+  files,
+  onClose,
+  onDone,
+}: {
+  files: FileService;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState<string | null>(null);
   const fileName = useStyleStore((s) => s.fileName);
@@ -28,7 +40,7 @@ export function ToolsDialog({ files, onClose }: { files: FileService; onClose: (
     if (!picked) return;
     try {
       const r = useStyleStore.getState().importXml(picked.name, picked.text);
-      setStatus(importMessage(picked.name, r));
+      onDone(importMessage(picked.name, r));
     } catch {
       setStatus(`“${picked.name}” is not a valid XML file. Nothing was changed.`);
     }
@@ -38,7 +50,7 @@ export function ToolsDialog({ files, onClose }: { files: FileService; onClose: (
     const s = useStyleStore.getState();
     files.saveXml(s.fileName, s.exportXml());
     s.markSaved();
-    setStatus(`Saved “${s.fileName}”.`);
+    onDone(`Saved “${s.fileName}”.`);
   }
 
   return (

@@ -47,6 +47,11 @@ export class FakeMap {
 
   resize() {}
 
+  padding: Record<string, number> = {};
+  setPadding(p: Record<string, number>) {
+    this.padding = p;
+  }
+
   setPaintProperty(layer: string, prop: string, value: unknown) {
     this.paintCalls.push([layer, prop, value]);
   }

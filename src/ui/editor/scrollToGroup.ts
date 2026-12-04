@@ -5,8 +5,8 @@ import { flushSync } from 'react-dom';
 const GLIDE_MS = 520;
 /** Groups open and close in 0.32s (see .gbody in editor.css); the view is held a bit longer. */
 const HOLD_MS = 420;
-/** Gap above a group glided to the top. */
-const TOP_GAP = 12;
+/** Gap above a group glided to the top: clear of the top-right icons (see .card-scroll). */
+const TOP_GAP = 64;
 
 const ease = (p: number) => 1 - Math.pow(1 - p, 3);
 

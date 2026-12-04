@@ -40,17 +40,16 @@
   display: flex;
   flex-direction: column;
   color: var(--fg);
-  background: linear-gradient(
-    150deg,
-    color-mix(in srgb, var(--tint) 55%, transparent),
-    color-mix(in srgb, var(--tint) 22%, transparent)
-  );
+  /* no tint of its own: the editor's dark glass shows through */
+  background: transparent;
   border: 1px solid transparent;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
   transition: border-radius 0.2s, border-color 0.2s;
 }
 
 .turning .card {
+  /* while turning, each card is its own glass panel so they don't show through each other */
+  background: rgba(28, 28, 32, 0.9);
   border-radius: 20px;
   border-color: rgba(255, 250, 240, 0.45);
   box-shadow: 0 20px 50px rgba(50, 30, 15, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -63,6 +62,9 @@
   /* the ruler glide does its own scrolling while groups open and close */
   overflow-anchor: none;
   padding: 62px 28px 160px;
+  /* content scrolling up fades out before it reaches the top-right icons */
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 36px, #000 60px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 36px, #000 60px);
 }
 
 /* room below the last group, so the ruler can bring any category to the top */
@@ -73,7 +75,7 @@
 }
 
 .card .eyebrow {
-  font-size: 11px;
+  font-size: 12.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   font-weight: 600;
@@ -81,12 +83,12 @@
 }
 
 .card h2 {
-  font-size: 22px;
+  font-size: 25.5px;
   margin: 4px 0 6px;
 }
 
 .group-label {
-  font-size: 11px;
+  font-size: 12.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   font-weight: 600;
@@ -116,7 +118,7 @@
 .color-row .name {
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 15.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -146,7 +148,7 @@
   padding: 5px 8px;
   border-radius: 8px;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 15px;
   text-align: center;
   background: rgba(255, 250, 240, 0.14);
   border: 1px solid rgba(255, 250, 240, 0.3);
@@ -217,7 +219,7 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .zstep button:hover:not(:disabled) {
@@ -233,7 +235,7 @@
   text-align: center;
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .zstep.narrow span {
@@ -242,7 +244,7 @@
 
 .zstep em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--fg-soft);
   padding: 0 2px 0 6px;
 }
@@ -253,7 +255,7 @@
   align-items: center;
   gap: 10px;
   margin: 4px 0 6px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--fg-soft);
 }
 
@@ -268,7 +270,7 @@
 .segment button {
   padding: 5px 12px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--fg);
   transition: background 0.15s;
 }
@@ -279,7 +281,7 @@
 }
 
 .zguide {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--fg-soft);
   margin: 0 0 10px;
 }
@@ -327,7 +329,7 @@
 
 .chev {
   width: 12px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--fg-soft);
   transition: transform 0.32s var(--snap-curve);
 }
@@ -340,14 +342,14 @@
   flex: 1;
   min-width: 0;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 16px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .gcount {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--fg-soft);
   white-space: nowrap;
 }
@@ -425,7 +427,7 @@
 }
 
 .bulk button {
-  font-size: 12px;
+  font-size: 14px;
   padding: 4px 10px;
   border-radius: 8px;
   background: rgba(255, 250, 240, 0.14);
@@ -453,13 +455,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 15.5px;
 }
 
 .prow .pname span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* pin names: category rows (basic) and pin type rows (advanced) */
+.row .name,
+.prow .pname span {
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .prow .steps {
@@ -477,7 +486,7 @@
 
 /* the zoom in OsmAnd's default style, for reference */
 .zdefault {
-  font-size: 10px;
+  font-size: 11.5px;
   color: var(--fg-soft);
   opacity: 0.75;
   white-space: nowrap;
@@ -501,7 +510,7 @@
   border-radius: 10px;
   color: var(--fg);
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
   background: rgba(255, 250, 240, 0.14);
   border: 1px solid rgba(255, 250, 240, 0.3);
   outline: none;
@@ -524,12 +533,12 @@
 }
 
 .color-row .shared {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--fg-soft);
 }
 
 .nothing {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--fg-soft);
 }
 
@@ -541,6 +550,17 @@
   z-index: 8;
   display: flex;
   gap: 4px;
+}
+
+/* the top-right icons are 32px */
+.top-right .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.top-right .icon-btn svg {
+  width: 32px;
+  height: 32px;
 }
 
 .advanced-btn {
@@ -557,9 +577,9 @@
   content: attr(data-tooltip);
   position: absolute;
   right: 0;
-  top: 44px;
+  top: 48px;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12.5px;
   color: #fff;
   background: #000a;
   padding: 3px 7px;
@@ -603,10 +623,10 @@
 .ruler-bg {
   background: linear-gradient(
     to top,
-    rgba(50, 30, 15, 0.82) 0%,
-    rgba(50, 30, 15, 0.62) 32%,
-    rgba(50, 30, 15, 0.28) 62%,
-    rgba(50, 30, 15, 0) 100%
+    rgba(205, 205, 210, 0.42) 0%,
+    rgba(205, 205, 210, 0.3) 32%,
+    rgba(205, 205, 210, 0.13) 62%,
+    rgba(205, 205, 210, 0) 100%
   );
   backdrop-filter: blur(18px) saturate(1.15);
   -webkit-backdrop-filter: blur(18px) saturate(1.15);
@@ -616,17 +636,17 @@
 .ruler.open .ruler-bg {
   background: linear-gradient(
     to top,
-    rgba(50, 30, 15, 0.9) 0%,
-    rgba(50, 30, 15, 0.72) 34%,
-    rgba(50, 30, 15, 0.32) 66%,
-    rgba(50, 30, 15, 0) 100%
+    rgba(205, 205, 210, 0.52) 0%,
+    rgba(205, 205, 210, 0.38) 34%,
+    rgba(205, 205, 210, 0.16) 66%,
+    rgba(205, 205, 210, 0) 100%
   );
 }
 
 .ruler-tint {
+  /* light grey, the same on every card */
   opacity: 0.5;
-  background: linear-gradient(to top, var(--tint), transparent);
-  transition: background 0.3s;
+  background: linear-gradient(to top, rgba(220, 220, 226, 0.35), transparent);
 }
 
 .track {
@@ -681,7 +701,7 @@
 
 .tick .label {
   max-width: 100%;
-  font-size: 11px;
+  font-size: 12.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-weight: 700;
@@ -697,7 +717,7 @@
 }
 
 .tick .count {
-  font-size: 11px;
+  font-size: 12.5px;
   opacity: 0.5;
   max-height: 0;
   overflow: hidden;
@@ -746,15 +766,26 @@
   box-shadow: 0 20px 60px #0008;
 }
 
-.picker::backdrop,
-.tools::backdrop {
+.picker::backdrop {
   background: rgba(20, 12, 8, 0.55);
+}
+
+/* the Tools dialog is light grey */
+.tools {
+  --tools-fg: #26262b;
+  --tools-soft: #5d5d66;
+  color: var(--tools-fg);
+  background: #e4e4e8;
+}
+
+.tools::backdrop {
+  background: rgba(10, 10, 12, 0.45);
 }
 
 .picker h3,
 .tools h3 {
   margin: 0 0 12px;
-  font-size: 16px;
+  font-size: 18.5px;
 }
 
 .picker .react-colorful {
@@ -767,7 +798,7 @@
   align-items: center;
   gap: 10px;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--fg-soft);
 }
 
@@ -784,7 +815,7 @@
 .picker-hex input {
   flex: 1;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 15px;
   outline: none;
 }
 
@@ -795,9 +826,12 @@
   margin-top: 14px;
 }
 
-.picker-actions button:hover,
-.tool:hover {
+.picker-actions button:hover {
   background: rgba(255, 250, 240, 0.24);
+}
+
+.tool:hover {
+  background: rgba(0, 0, 0, 0.09);
 }
 
 .tools {
@@ -818,17 +852,17 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  font-size: 20px;
+  font-size: 23px;
 }
 
 .tools .close:hover {
-  background: rgba(255, 250, 240, 0.18);
+  background: rgba(0, 0, 0, 0.08);
 }
 
 .tools .file {
   margin: 6px 0 14px;
-  font-size: 12px;
-  color: var(--fg-soft);
+  font-size: 14px;
+  color: var(--tools-soft);
 }
 
 .tool {
@@ -840,18 +874,54 @@
   padding: 12px 14px;
   border-radius: 12px;
   text-align: left;
-  background: rgba(255, 250, 240, 0.1);
-  border: 1px solid rgba(255, 250, 240, 0.18);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(0, 0, 0, 0.1);
 }
 
 .tool span {
-  font-size: 12px;
-  color: var(--fg-soft);
+  font-size: 14px;
+  color: var(--tools-soft);
 }
 
 .tools .status {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: 15px;
+  color: #9a3a22;
+}
+
+/* ---- toast: bottom centre of the window, fades in and out ---- */
+.toast {
+  position: fixed;
+  left: 50%;
+  /* above the ruler and the map attribution */
+  bottom: 104px;
+  z-index: 50;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 11px 18px;
+  border-radius: 12px;
+  font-size: 15px;
+  color: #fff;
+  background: rgba(32, 32, 36, 0.92);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation:
+    toast-in 0.28s ease-out,
+    toast-out 0.35s ease-in var(--toast-stay, 3800ms) forwards;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
 }
 
 /* ---- pin types the map can't show ---- */

@@ -82,6 +82,12 @@ describe('map side', () => {
     expect(screen.getByRole('alert').textContent).toContain('WebGL');
   });
 
+  it('runs the map on under the editor, keeping the covered part out of its centre', () => {
+    render(<App />);
+    // jsdom has no layout, so nothing is covered; the browser pads by the editor's width
+    expect(FakeMap.last.padding).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
+  });
+
   it('removes the map on unmount', () => {
     const { unmount } = render(<App />);
     unmount();

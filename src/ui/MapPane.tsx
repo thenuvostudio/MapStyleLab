@@ -17,9 +17,14 @@ type Failure = 'webgl' | 'tiles' | null;
  * title, and the zoom control. Scrolling on the map zooms it. The map is
  * drawn with the editor's colours and pins, and follows every edit. With
  * the Colors card's Night switch on, it shows the night colours.
+ *
+ * The map runs on under the editor (seen blurred through it): its canvas is
+ * as wide as the window, with the covered part kept out of the map's
+ * centre by padding.
  */
 export function MapPane() {
   const container = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [level, setLevel] = useState(MAP_START.zoom);
   const [failure, setFailure] = useState<Failure>(null);
@@ -87,9 +92,18 @@ export function MapPane() {
       if (!loaded) setFailure('tiles');
     });
 
-    // The pane changes size when the split bar moves, not only with the window.
-    const observer = new ResizeObserver(() => map.resize());
+    // The pane changes size when the split bar moves, not only with the window:
+    // the canvas stays full width, and the part under the editor is padding.
+    const fit = () => {
+      const cover = Math.max(el.clientWidth - (pane.current?.clientWidth ?? el.clientWidth), 0);
+      el.style.setProperty('--cover', `${cover}px`);
+      map.resize();
+      map.setPadding({ top: 0, bottom: 0, left: 0, right: cover });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
     observer.observe(el);
+    if (pane.current) observer.observe(pane.current);
 
     return () => {
       unsubscribe();
@@ -106,7 +120,7 @@ export function MapPane() {
   };
 
   return (
-    <section className="map-pane" aria-label="Map preview">
+    <section ref={pane} className="map-pane" aria-label="Map preview">
       <div ref={container} className="map-canvas" data-testid="map" />
       <div className="app-title">MapStyleLab</div>
       <LevelControl

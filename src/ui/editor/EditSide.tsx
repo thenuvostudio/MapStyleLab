@@ -13,6 +13,7 @@ import { ColorsCard } from './ColorsCard';
 import { Cylinder } from './Cylinder';
 import { DEFAULT_PIN_CATEGORY, PinsCard } from './PinsCard';
 import { Ruler, type RulerStop } from './Ruler';
+import { Toast, type ToastMessage } from './Toast';
 import { ToolsDialog } from './ToolsDialog';
 
 /** A ruler stop: a whole card, or (advanced) one category of a card. */
@@ -59,6 +60,7 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
   const [stop, setStop] = useState(0);
   const [advanced, setAdvanced] = useState(false);
   const [tools, setTools] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const pins = useStyleStore((s) => s.pins);
   /** Advanced: the stop each card was last on, to come back to it. */
   const lastStops = useRef([...FIRST_STOPS]);
@@ -122,7 +124,17 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
         </button>
       </div>
       <Ruler stops={stops} index={stop} onGo={goStop} label={advanced ? 'Categories' : 'Cards'} />
-      {tools && <ToolsDialog files={files} onClose={() => setTools(false)} />}
+      {tools && (
+        <ToolsDialog
+          files={files}
+          onClose={() => setTools(false)}
+          onDone={(text) => {
+            setTools(false);
+            setToast({ id: Date.now(), text });
+          }}
+        />
+      )}
+      {toast && <Toast key={toast.id} toast={toast} onDone={() => setToast(null)} />}
     </section>
   );
 }

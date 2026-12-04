@@ -70,7 +70,6 @@ button {
   flex-grow: 0;
   flex-shrink: 0;
   min-width: 280px;
-  overflow: hidden;
   background: var(--map-land);
 }
 
@@ -80,6 +79,7 @@ button {
   flex: 0 0 8px;
   cursor: col-resize;
   touch-action: none;
+  background: #d6d6da;
 }
 
 .split-bar::after {
@@ -91,13 +91,13 @@ button {
   height: 44px;
   margin-top: -22px;
   border-radius: 2px;
-  background: var(--faint);
+  background: rgba(70, 70, 76, 0.45);
 }
 
 .split-bar:hover::after,
 .split-bar:focus-visible::after,
 .dragging .split-bar::after {
-  background: var(--fg);
+  background: rgba(40, 40, 46, 0.85);
 }
 
 .split-bar:focus-visible {
@@ -106,9 +106,14 @@ button {
 
 .split-right {
   position: relative;
+  z-index: 4;
   flex: 1;
   min-width: 320px;
   display: flex;
+  /* dark glass over the map running on underneath */
+  background: rgba(20, 20, 22, 0.5);
+  backdrop-filter: blur(10px) saturate(1.5);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
 }
 
 /* ---- icon buttons (like the top-right icons) ---- */
@@ -149,10 +154,19 @@ button {
   inset: 0;
 }
 
-/* more specific than maplibre-gl.css, which sets .maplibregl-map to position: relative */
+/* more specific than maplibre-gl.css, which sets .maplibregl-map to position: relative;
+   as wide as the window, running on under the editor (see MapPane) */
 .map-pane .map-canvas {
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100vw;
+}
+
+/* keep the attribution on the visible part of the map */
+.map-pane .maplibregl-ctrl-bottom-right {
+  right: var(--cover, 0px);
 }
 
 .app-title {
