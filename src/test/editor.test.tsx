@@ -276,7 +276,9 @@ describe('Tools dialog', () => {
     const tools = screen.getByRole('dialog', { name: 'Tools' });
     expect(within(tools).getByText('mapstylelab.render.xml')).toBeTruthy();
     await act(async () => fireEvent.click(within(tools).getByText('Import XML')));
-    expect(within(tools).getByRole('status').textContent).toBe('Imported “mine.render.xml” (2 values).');
+    expect(within(tools).getByRole('status').textContent).toBe(
+      'Imported “mine.render.xml” (1 colour, 1 pin). 170 colours not in this file kept their current value.',
+    );
     expect(store().colorOf(2, 'water')).toBe('#123456');
     expect(store().pinOf('amenity=cafe').on).toBe(false);
 

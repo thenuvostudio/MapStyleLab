@@ -66,7 +66,7 @@ describe('style XML', () => {
     const before = { standard: store().standard, lowZoom: store().lowZoom, pins: store().pins };
 
     fresh();
-    expect(store().importXml('style.xml', exported)).toBe(COLOR_CONSTANTS + PIN_CONSTANTS);
+    expect(store().importXml('style.xml', exported)).toEqual({ colors: COLOR_CONSTANTS, pins: PIN_CONSTANTS, missing: 0 });
     expect(store().standard).toEqual(before.standard);
     expect(store().lowZoom).toEqual(before.lowZoom);
     expect(store().pins).toEqual(before.pins);
@@ -95,9 +95,9 @@ describe('style XML', () => {
   <renderingConstant name="osmEditor.pin.amenity=cafe" value="off,12,none"/>
   <renderingConstant name="osmEditor.pin.amenity=nope" value="on,12,14"/>
   <renderingConstant name="osmEditor.pin.amenity=bar" value="maybe"/>
-  <renderingConstant name="waterColor" value="#000000"/>
+  <renderingConstant name="notAnEditorColor" value="#000000"/>
 </renderingStyle>`);
-    expect(n).toBe(3);
+    expect(n).toEqual({ colors: 2, pins: 1, missing: COLOR_CONSTANTS - 2 });
     expect(store().colorOf(2, 'water')).toBe('#aabbcc');
     expect(store().colorOf(2, 'pier')).toBe('#112233');
     expect(store().colorOf(2, 'water-label')).toBe('#4d80b3');
@@ -143,7 +143,8 @@ describe('style XML', () => {
     expect(out).toContain('name="osmEditor.pin.amenity=pub" value="on,15,15"');
     // values missing from the file are appended
     expect(out).toContain('name="osmEditor.c17.route" value="#778899"');
-    expect(constantsIn(out)).toHaveLength(COLOR_CONSTANTS + PIN_CONSTANTS);
+    // land is held by the style's own defaultColor, so it gets no constant
+    expect(constantsIn(out)).toHaveLength(COLOR_CONSTANTS - 1 + PIN_CONSTANTS);
 
     // and the result imports back identically
     fresh();
@@ -155,7 +156,7 @@ describe('style XML', () => {
   });
 
   it('a valid XML file without editor values imports zero', () => {
-    expect(store().importXml('map.osm', '<osm version="0.6"><node id="1"/></osm>')).toBe(0);
+    expect(store().importXml('map.osm', '<osm version="0.6"><node id="1"/></osm>')).toMatchObject({ colors: 0, pins: 0 });
     expect(store().fileName).toBe('map.osm');
     const out = store().exportXml();
     expect(out).toContain('<node id="1"/>');

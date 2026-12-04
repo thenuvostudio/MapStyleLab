@@ -13,13 +13,21 @@ import { NO_NAME, PIN_ZOOM_MAX, PIN_ZOOM_MIN, pinTypes, pinTypesOf } from '../da
 import {
   colorId,
   DEFAULT_FILE_NAME,
-  parsedCount,
   parseStyle,
   writeStyle,
   type PinState,
 } from '../io/styleXml';
 
 type Colors = Readonly<Record<string, string>>;
+
+/** What an import read. */
+export interface ImportSummary {
+  /** Colour values read (standard + low zoom). */
+  readonly colors: number;
+  readonly pins: number;
+  /** Colour values the file has no value for; they keep their current value. */
+  readonly missing: number;
+}
 type Pins = Readonly<Record<string, PinState>>;
 
 export interface StyleState {
@@ -54,11 +62,11 @@ export interface StyleState {
   shiftPins(ids: readonly string[], delta: number): void;
 
   /**
-   * Loads colours and pins from an XML style file. Returns how many values
-   * were read. Throws a SyntaxError when [text] is not valid XML; the style
+   * Loads colours and pins from an XML style file (a MapStyleLab file or a
+   * real OsmAnd style). Returns what was read. Throws a SyntaxError when [text] is not valid XML; the style
    * is then left untouched.
    */
-  importXml(name: string, text: string): number;
+  importXml(name: string, text: string): ImportSummary;
   /** The current style as XML (edits written back into the imported file). */
   exportXml(): string;
   markSaved(): void;
@@ -209,7 +217,11 @@ export const useStyleStore = create<StyleState>()((set, get) => {
         fileName: name,
         dirty: false,
       });
-      return parsedCount(parsed);
+      return {
+        colors: Object.keys(parsed.standard).length + Object.keys(parsed.lowZoom).length,
+        pins: Object.keys(parsed.pins).length,
+        missing: parsed.missing,
+      };
     },
 
     exportXml: () => writeStyle(get(), get().baseXml),

@@ -8,12 +8,20 @@
  * - colour: `osmEditor.c<category>.<key>[.lowZoom]` = `#rrggbb`
  * - pin:    `osmEditor.pin.<tag>` = `on|off,<pinZoom>,<nameZoom|none>`
  *
+ * A real OsmAnd style (e.g. Minimalist.render.xml) is read and written
+ * through its own colour attributes and POI rules instead (see
+ * osmandStyle.ts and osmandMapping.ts); those win over the constants above,
+ * which then only remember what OsmAnd can't hold (e.g. the zooms of a
+ * hidden pin, or colours the style doesn't have).
+ *
  * Anything else in an imported file is kept untouched when saving. Files
  * from the Flutter version (colours only) still load; their pins keep the
  * defaults.
  */
 import { categories, hasVariants, itemsOf, parseHex } from '../data/categories';
 import { NO_NAME, PIN_ZOOM_MAX, PIN_ZOOM_MIN, pinTypes } from '../data/pins';
+import { osmandColorNames, osmandLowZoomNames } from './osmandMapping';
+import { OsmandStyle } from './osmandStyle';
 
 export const DEFAULT_FILE_NAME = 'mapstylelab.render.xml';
 
@@ -43,6 +51,8 @@ export interface ParsedStyle {
   readonly lowZoom: Record<string, string>;
   /** Keyed by pin type id (`amenity=cafe`). */
   readonly pins: Record<string, PinState>;
+  /** Colour values (standard + low zoom) the file has no value for. */
+  readonly missing: number;
 }
 
 /** What {@link writeStyle} needs to know about the current style. */
@@ -50,9 +60,6 @@ export interface StyleValues {
   colorOf(num: number, key: string, lowZoom?: boolean): string;
   pinOf(id: string): PinState;
 }
-
-export const parsedCount = (p: ParsedStyle): number =>
-  Object.keys(p.standard).length + Object.keys(p.lowZoom).length + Object.keys(p.pins).length;
 
 const rgb = /^#([0-9a-fA-F]{3})$/;
 const rrggbb = /^#([0-9a-fA-F]{6})$/;
@@ -146,7 +153,27 @@ export function parseStyle(text: string): ParsedStyle {
       standard[key] = color;
     }
   }
-  return { standard, lowZoom, pins };
+
+  // a real OsmAnd style: its own colours and POI rules win
+  const osm = new OsmandStyle(doc);
+  let missing = 0;
+  for (const cat of categories) {
+    for (const item of itemsOf(cat)) {
+      const id = colorId(cat.num, item.key);
+      const std = osm.readColor(osmandColorNames[id] ?? []);
+      if (std != null) standard[id] = std;
+      else if (!(id in standard)) missing++;
+      if (!hasVariants(cat)) continue;
+      const low = osm.readColor(osmandLowZoomNames[id] ?? []);
+      if (low != null) lowZoom[id] = low;
+      else if (!(id in lowZoom)) missing++;
+    }
+  }
+  for (const t of pinTypes) {
+    const pin = osm.readPin(t.id, pins[t.id] ?? t);
+    if (pin != null) pins[t.id] = pin;
+  }
+  return { standard, lowZoom, pins, missing };
 }
 
 /** Every constant the editor writes, in file order. */
@@ -211,9 +238,39 @@ function writeInto(baseXml: string, values: StyleValues): string {
       existing.set(name, list);
     }
   }
+  // edits go into the style's own colours and POI rules; a constant is only
+  // added for what the style has no place for
+  const imported = parseStyle(baseXml);
+  const osm = new OsmandStyle(doc);
+  const linked = new Set<string>();
+  const writeColor = (names: readonly string[] | undefined, constant: string, value: string, before?: string) => {
+    if (!names || osm.readColor(names) == null) return;
+    linked.add(constant);
+    if (value !== before) osm.writeColor(names, value);
+  };
+  for (const cat of categories) {
+    for (const item of itemsOf(cat)) {
+      const id = colorId(cat.num, item.key);
+      writeColor(osmandColorNames[id], constantName(cat.num, item.key), values.colorOf(cat.num, item.key), imported.standard[id]);
+      if (hasVariants(cat)) {
+        writeColor(
+          osmandLowZoomNames[id],
+          constantName(cat.num, item.key, true),
+          values.colorOf(cat.num, item.key, true),
+          imported.lowZoom[id],
+        );
+      }
+    }
+  }
+  for (const t of pinTypes) {
+    const before = imported.pins[t.id];
+    if (before) osm.writePin(t.id, before, values.pinOf(t.id));
+  }
+
   const root = doc.documentElement;
   for (const { name, value } of constants(values)) {
     const found = existing.get(name);
+    if (!found && linked.has(name)) continue;
     if (found) {
       for (const el of found) {
         // keep an alpha prefix (#aarrggbb) if the file used one

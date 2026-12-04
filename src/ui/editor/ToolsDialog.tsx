@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { FileService } from '../../io/fileService';
-import { useStyleStore } from '../../state/styleStore';
+import { useStyleStore, type ImportSummary } from '../../state/styleStore';
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function importMessage(name: string, r: ImportSummary): string {
+  if (r.colors + r.pins === 0) return `No colours or pins found in “${name}”.`;
+  const read = `Imported “${name}” (${plural(r.colors, 'colour')}, ${plural(r.pins, 'pin')}).`;
+  return r.missing > 0 ? `${read} ${plural(r.missing, 'colour')} not in this file kept their current value.` : read;
+}
 
 /** Import / save the style file. */
 export function ToolsDialog({ files, onClose }: { files: FileService; onClose: () => void }) {
@@ -19,8 +27,8 @@ export function ToolsDialog({ files, onClose }: { files: FileService; onClose: (
     const picked = await files.pickXml();
     if (!picked) return;
     try {
-      const n = useStyleStore.getState().importXml(picked.name, picked.text);
-      setStatus(`Imported “${picked.name}” (${n} value${n === 1 ? '' : 's'}).`);
+      const r = useStyleStore.getState().importXml(picked.name, picked.text);
+      setStatus(importMessage(picked.name, r));
     } catch {
       setStatus(`“${picked.name}” is not a valid XML file. Nothing was changed.`);
     }
