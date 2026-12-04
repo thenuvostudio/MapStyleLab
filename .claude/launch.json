@@ -2,10 +2,33 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "osm-editor-web",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8791", "--directory", "build/web"],
-      "port": 8791
+      "name": "webapp-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5179",
+        "--strictPort"
+      ],
+      "port": 5179
+    },
+    {
+      "name": "webapp-prod-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "5180",
+        "--strictPort",
+        "--base",
+        "/MapStyleLab/"
+      ],
+      "port": 5180,
+      "url": "http://localhost:5180"
     }
   ]
 }

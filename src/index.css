@@ -1,0 +1,238 @@
+/* Design tokens from lib/theme/tokens.dart. */
+:root {
+  --fg: #fffaf2;
+  --fg-soft: rgba(255, 250, 240, 0.72);
+  --terracotta: #c97b4a;
+  --clay: #b5653a;
+  --olive: #6f7a48;
+  --moss: #4f5b35;
+  --sand: #d8c3a0;
+  --umber: #4a3324;
+  --warm-brown: #8a6a4a;
+  --icon: rgba(236, 234, 240, 0.78);
+  --invalid: #f0a08a;
+  --map-land: #f2efe9;
+  --faint: rgba(255, 250, 240, 0.38);
+  --icon-shadow: rgba(40, 25, 15, 0.35);
+  --snap-curve: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --snap-duration: 600ms;
+  --mono: Menlo, 'SF Mono', Consolas, 'Courier New', monospace;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  font: 15px/1.45 var(--sans);
+  color: var(--fg);
+  background:
+    radial-gradient(circle at 18% 22%, var(--terracotta), transparent 38%),
+    radial-gradient(circle at 82% 18%, var(--sand), transparent 34%),
+    radial-gradient(circle at 75% 80%, var(--olive), transparent 40%),
+    radial-gradient(circle at 25% 85%, var(--clay), transparent 36%),
+    radial-gradient(circle at 50% 50%, var(--warm-brown), transparent 60%),
+    linear-gradient(135deg, var(--umber), var(--moss));
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* ---- split view ---- */
+.split-view {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+}
+
+.split-view.dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.split-left {
+  position: relative;
+  flex-grow: 0;
+  flex-shrink: 0;
+  min-width: 280px;
+  overflow: hidden;
+  background: var(--map-land);
+}
+
+.split-bar {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.split-bar::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 2px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 2px;
+  background: var(--faint);
+}
+
+.split-bar:hover::after,
+.split-bar:focus-visible::after,
+.dragging .split-bar::after {
+  background: var(--fg);
+}
+
+.split-bar:focus-visible {
+  outline: none;
+}
+
+.split-right {
+  position: relative;
+  flex: 1;
+  min-width: 320px;
+  display: flex;
+}
+
+/* ---- icon buttons (like the top-right icons) ---- */
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--icon);
+  filter: drop-shadow(0 2px 3px var(--icon-shadow));
+  transition: color 0.2s, background 0.2s;
+}
+
+.icon-btn:hover:not(:disabled) {
+  color: #fff;
+  filter: drop-shadow(0 0 4px rgba(255, 250, 240, 0.55)) drop-shadow(0 2px 3px var(--icon-shadow));
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- map pane ---- */
+.map-pane {
+  position: absolute;
+  inset: 0;
+}
+
+/* more specific than maplibre-gl.css, which sets .maplibregl-map to position: relative */
+.map-pane .map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.app-title {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  z-index: 6;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  font-size: 19px;
+  color: rgba(91, 70, 54, 0.6);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+
+.level-control {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px;
+  border-radius: 12px;
+  background: rgba(50, 30, 15, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px rgba(255, 250, 240, 0.18);
+  transition: background 0.2s;
+}
+
+.level-control:hover {
+  background: rgba(50, 30, 15, 0.55);
+}
+
+.level-control .level {
+  position: relative;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--icon);
+  text-shadow: 0 1px 3px rgba(40, 25, 15, 0.6);
+  padding: 2px 0;
+  cursor: default;
+}
+
+.level-control .level::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  text-shadow: none;
+  color: #fff;
+  background: #000a;
+  padding: 3px 7px;
+  border-radius: 5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.level-control .level:hover::after {
+  opacity: 1;
+}
+
+.map-failure {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 7;
+  max-width: min(360px, 80%);
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(50, 30, 15, 0.75);
+  color: var(--fg);
+  text-align: center;
+}

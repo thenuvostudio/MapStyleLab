@@ -1,0 +1,245 @@
+/**
+ * Single source of truth for the style: every colour and every pin setting
+ * (ported from lib/state/style_controller.dart and pin_controller.dart).
+ *
+ * Colours are namespaced by category (`c8.residential` ≠ `c1.residential`).
+ * Categories with a Low zoom variant keep a second, independent set of values.
+ * Both colours and pins are saved in the style XML.
+ */
+import { create } from 'zustand';
+
+import { categories, hasVariants, itemsOf, parseHex, type StyleCategory } from '../data/categories';
+import { NO_NAME, PIN_ZOOM_MAX, PIN_ZOOM_MIN, pinTypes, pinTypesOf } from '../data/pins';
+import {
+  colorId,
+  DEFAULT_FILE_NAME,
+  parsedCount,
+  parseStyle,
+  writeStyle,
+  type PinState,
+} from '../io/styleXml';
+
+type Colors = Readonly<Record<string, string>>;
+type Pins = Readonly<Record<string, PinState>>;
+
+export interface StyleState {
+  readonly standard: Colors;
+  readonly lowZoom: Colors;
+  /** Category num → 0 = standard, 1 = low zoom. */
+  readonly variant: Readonly<Record<number, number>>;
+  readonly pins: Pins;
+  /** The imported file, written back into on export. */
+  readonly baseXml: string | null;
+  /** Name used when saving (the imported file's name, if any). */
+  readonly fileName: string;
+  /** True when there are edits that have not been saved. */
+  readonly dirty: boolean;
+
+  colorOf(num: number, key: string, lowZoom?: boolean): string;
+  /** Colour of [key] in the variant currently shown for category [num]. */
+  shownColor(num: number, key: string): string;
+  setColor(num: number, key: string, hex: string, lowZoom?: boolean): void;
+  setShownColor(num: number, key: string, hex: string): void;
+  variantOf(num: number): number;
+  setVariant(num: number, variant: number): void;
+  /** Resets every colour of the category, in both variants. */
+  resetCategory(num: number): void;
+
+  pinOf(id: string): PinState;
+  setPinsOn(ids: readonly string[], on: boolean): void;
+  /** Moves when the pin appears; its name follows only if it would be earlier than the pin. */
+  stepPin(id: string, delta: number): void;
+  stepName(id: string, delta: number): void;
+  /** Every listed pin (and its name) appears [delta] levels earlier / later. */
+  shiftPins(ids: readonly string[], delta: number): void;
+
+  /**
+   * Loads colours and pins from an XML style file. Returns how many values
+   * were read. Throws a SyntaxError when [text] is not valid XML; the style
+   * is then left untouched.
+   */
+  importXml(name: string, text: string): number;
+  /** The current style as XML (edits written back into the imported file). */
+  exportXml(): string;
+  markSaved(): void;
+}
+
+const categoryOf = (num: number): StyleCategory => {
+  const cat = categories.find((c) => c.num === num);
+  if (!cat) throw new RangeError(`Unknown category ${num}`);
+  return cat;
+};
+
+function categoryDefaults(cat: StyleCategory): { standard: Record<string, string>; lowZoom: Record<string, string> } {
+  const standard: Record<string, string> = {};
+  const lowZoom: Record<string, string> = {};
+  for (const item of itemsOf(cat)) {
+    const id = colorId(cat.num, item.key);
+    standard[id] = item.defaultHex.toLowerCase();
+    if (hasVariants(cat)) lowZoom[id] = (item.lowZoomHex ?? item.defaultHex).toLowerCase();
+  }
+  return { standard, lowZoom };
+}
+
+function defaultColors(): { standard: Record<string, string>; lowZoom: Record<string, string> } {
+  const standard: Record<string, string> = {};
+  const lowZoom: Record<string, string> = {};
+  for (const cat of categories) {
+    const d = categoryDefaults(cat);
+    Object.assign(standard, d.standard);
+    Object.assign(lowZoom, d.lowZoom);
+  }
+  return { standard, lowZoom };
+}
+
+export const defaultPins = (): Record<string, PinState> =>
+  Object.fromEntries(pinTypes.map((t) => [t.id, { on: t.on, pinZoom: t.pinZoom, nameZoom: t.nameZoom }]));
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
+
+function shifted(s: PinState, delta: number): PinState {
+  const pinZoom = clamp(s.pinZoom + delta, PIN_ZOOM_MIN, PIN_ZOOM_MAX);
+  const nameZoom = s.nameZoom === NO_NAME ? NO_NAME : clamp(s.nameZoom + delta, pinZoom, PIN_ZOOM_MAX);
+  return { ...s, pinZoom, nameZoom };
+}
+
+const samePin = (a: PinState, b: PinState): boolean =>
+  a.on === b.on && a.pinZoom === b.pinZoom && a.nameZoom === b.nameZoom;
+
+export function initialStyle() {
+  return {
+    ...defaultColors(),
+    variant: {},
+    pins: defaultPins(),
+    baseXml: null,
+    fileName: DEFAULT_FILE_NAME,
+    dirty: false,
+  };
+}
+
+export const useStyleStore = create<StyleState>()((set, get) => {
+  /** Applies a pin update; marks dirty only when something changed. */
+  const updatePins = (ids: readonly string[], f: (s: PinState) => PinState) => {
+    const pins = get().pins;
+    let next: Record<string, PinState> | null = null;
+    for (const id of ids) {
+      const before = pins[id];
+      if (!before) throw new RangeError(`Unknown pin ${id}`);
+      const after = f(before);
+      if (!samePin(before, after)) (next ??= { ...pins })[id] = after;
+    }
+    if (next) set({ pins: next, dirty: true });
+  };
+
+  return {
+    ...initialStyle(),
+
+    colorOf(num, key, lowZoom = false) {
+      const id = colorId(num, key);
+      const { standard, lowZoom: low } = get();
+      const color = (lowZoom ? low[id] : undefined) ?? standard[id];
+      if (color === undefined) throw new RangeError(`Unknown colour ${id}`);
+      return color;
+    },
+
+    shownColor: (num, key) => get().colorOf(num, key, get().variantOf(num) === 1),
+
+    setColor(num, key, hex, lowZoom = false) {
+      const id = colorId(num, key);
+      const { standard, lowZoom: low } = get();
+      if (!(id in standard)) throw new RangeError(`Unknown colour ${id}`);
+      const value = parseHex(hex);
+      if (value == null) throw new RangeError(`Not a #rrggbb colour: ${hex}`);
+      if (lowZoom && id in low) {
+        if (low[id] !== value) set({ lowZoom: { ...low, [id]: value }, dirty: true });
+      } else if (standard[id] !== value) {
+        set({ standard: { ...standard, [id]: value }, dirty: true });
+      }
+    },
+
+    setShownColor: (num, key, hex) => get().setColor(num, key, hex, get().variantOf(num) === 1),
+
+    variantOf: (num) => get().variant[num] ?? 0,
+
+    setVariant(num, variant) {
+      if (!hasVariants(categoryOf(num)) || (variant !== 0 && variant !== 1)) return;
+      if (get().variantOf(num) === variant) return;
+      set({ variant: { ...get().variant, [num]: variant } });
+    },
+
+    resetCategory(num) {
+      const d = categoryDefaults(categoryOf(num));
+      set({
+        standard: { ...get().standard, ...d.standard },
+        lowZoom: { ...get().lowZoom, ...d.lowZoom },
+        dirty: true,
+      });
+    },
+
+    pinOf(id) {
+      const s = get().pins[id];
+      if (!s) throw new RangeError(`Unknown pin ${id}`);
+      return s;
+    },
+
+    setPinsOn: (ids, on) => updatePins(ids, (s) => ({ ...s, on })),
+
+    stepPin: (id, delta) =>
+      updatePins([id], (s) => {
+        const pinZoom = clamp(s.pinZoom + delta, PIN_ZOOM_MIN, PIN_ZOOM_MAX);
+        const nameZoom = s.nameZoom !== NO_NAME && s.nameZoom < pinZoom ? pinZoom : s.nameZoom;
+        return { ...s, pinZoom, nameZoom };
+      }),
+
+    stepName: (id, delta) =>
+      updatePins([id], (s) =>
+        s.nameZoom === NO_NAME ? s : { ...s, nameZoom: clamp(s.nameZoom + delta, s.pinZoom, PIN_ZOOM_MAX) },
+      ),
+
+    shiftPins: (ids, delta) => updatePins(ids, (s) => shifted(s, delta)),
+
+    importXml(name, text) {
+      const parsed = parseStyle(text);
+      // files without pins (e.g. from the Flutter version) get the default pins
+      set({
+        standard: { ...get().standard, ...parsed.standard },
+        lowZoom: { ...get().lowZoom, ...parsed.lowZoom },
+        pins: { ...defaultPins(), ...parsed.pins },
+        baseXml: text,
+        fileName: name,
+        dirty: false,
+      });
+      return parsedCount(parsed);
+    },
+
+    exportXml: () => writeStyle(get(), get().baseXml),
+
+    markSaved() {
+      if (get().dirty) set({ dirty: false });
+    },
+  };
+});
+
+/** Pin helpers derived from the store's pin map. */
+export const pinSelectors = {
+  shownCount: (pins: Pins): number => Object.values(pins).filter((s) => s.on).length,
+
+  /** True when any pin type of [category] is shown. */
+  categoryOn: (pins: Pins, category: string): boolean => pinTypesOf(category).some((t) => pins[t.id].on),
+
+  categoryShownCount: (pins: Pins, category: string): number =>
+    pinTypesOf(category).filter((t) => pins[t.id].on).length,
+
+  /** The earliest zoom a pin of [category] appears from (among shown types, or all when none is shown). */
+  categoryZoom(pins: Pins, category: string): number {
+    const types = pinTypesOf(category);
+    const shown = types.filter((t) => pins[t.id].on);
+    return Math.min(...(shown.length > 0 ? shown : types).map((t) => pins[t.id].pinZoom));
+  },
+
+  /** True when some pin of [category] is drawn at zoom [level]. */
+  visibleAt: (pins: Pins, category: string, level: number): boolean =>
+    pinTypesOf(category).some((t) => pins[t.id].on && pins[t.id].pinZoom <= level),
+
+  idsOf: (category: string): string[] => pinTypesOf(category).map((t) => t.id),
+};
