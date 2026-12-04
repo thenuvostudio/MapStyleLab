@@ -133,13 +133,14 @@ describe('map pins', () => {
     useStyleStore.getState().setPinsOn(['amenity=cafe'], false);
     render(<App />);
     const style = FakeMap.last.options.style as { layers: { id: string; filter?: unknown }[] };
-    expect(JSON.stringify(style.layers.find((l) => l.id === 'pin-food')?.filter)).not.toContain('"cafe"');
+    expect(JSON.stringify(style.layers.find((l) => l.id === 'pin-food-and-drink')?.filter)).not.toContain('"cafe"');
 
     act(() => useStyleStore.getState().stepPin('amenity=restaurant', 1));
     expect(FakeMap.last.filterCalls).toEqual([]); // not loaded yet
     act(() => FakeMap.last.fire('load'));
-    const food = FakeMap.last.filterCalls.find(([l]) => l === 'pin-food');
-    expect(JSON.stringify(food?.[1])).toContain('[">=",["zoom"],15]');
+    const food = FakeMap.last.filterCalls.find(([l]) => l === 'pin-food-and-drink');
+    const restaurant = useStyleStore.getState().pinOf('amenity=restaurant').pinZoom;
+    expect(JSON.stringify(food?.[1])).toContain(`[">=",["zoom"],${restaurant}]`);
 
     FakeMap.last.filterCalls = [];
     act(() => useStyleStore.getState().setColor(1, 'land', '#333333'));

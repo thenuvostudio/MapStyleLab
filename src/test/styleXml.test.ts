@@ -6,7 +6,13 @@ import { DEFAULT_FILE_NAME, formatPinValue, parsePinValue } from '../io/styleXml
 import { initialStyle, useStyleStore } from '../state/styleStore';
 
 const COLOR_CONSTANTS = 159 + 12;
-const PIN_CONSTANTS = 36;
+const PIN_CONSTANTS = pinTypes.length;
+/** The saved value of [id]'s default settings. */
+const defaultValue = (id: string) => formatPinValue(pinTypes.find((t) => t.id === id)!);
+const defaultPin = (id: string) => {
+  const t = pinTypes.find((p) => p.id === id)!;
+  return { on: t.on, pinZoom: t.pinZoom, nameZoom: t.nameZoom };
+};
 
 const store = () => useStyleStore.getState();
 const fresh = () => useStyleStore.setState(initialStyle());
@@ -44,9 +50,9 @@ describe('style XML', () => {
     expect(constantsIn(xml)).toHaveLength(COLOR_CONSTANTS + PIN_CONSTANTS);
     expect(xml).toContain('name="osmEditor.c2.water" value="#aad3df"');
     expect(xml).toContain('name="osmEditor.c8.motorway.lowZoom" value="#e66e89"');
-    expect(xml).toContain('name="osmEditor.pin.amenity=restaurant" value="on,14,16"');
-    expect(xml).toContain('name="osmEditor.pin.highway=traffic_signals" value="on,15,none"');
-    expect(xml).toContain('name="osmEditor.pin.historic=memorial" value="off,15,16"');
+    for (const id of ['amenity=restaurant', 'highway=traffic_signals', 'historic=memorial', 'marker']) {
+      expect(xml).toContain(`name="osmEditor.pin.${id}" value="${defaultValue(id)}"`);
+    }
   });
 
   it('export → import round-trips every edited colour and pin', () => {
@@ -103,7 +109,7 @@ describe('style XML', () => {
     expect(store().colorOf(2, 'water-label')).toBe('#4d80b3');
     expect(store().colorOf(1, 'land')).toBe('#f2efe9');
     expect(store().pinOf('amenity=cafe')).toEqual({ on: false, pinZoom: 12, nameZoom: NO_NAME });
-    expect(store().pinOf('amenity=bar')).toEqual({ on: true, pinZoom: 16, nameZoom: 17 });
+    expect(store().pinOf('amenity=bar')).toEqual(defaultPin('amenity=bar'));
   });
 
   it('a Flutter-era file (colours only) loads with the default pins', () => {
@@ -113,7 +119,7 @@ describe('style XML', () => {
   <renderingConstant name="osmEditor.c2.water" value="#123456"/>
 </renderingStyle>`);
     expect(store().colorOf(2, 'water')).toBe('#123456');
-    expect(store().pinOf('amenity=cafe')).toEqual({ on: true, pinZoom: 15, nameZoom: 16 });
+    expect(store().pinOf('amenity=cafe')).toEqual(defaultPin('amenity=cafe'));
     // and saving adds the pins to it
     expect(constantsIn(store().exportXml())).toHaveLength(COLOR_CONSTANTS + PIN_CONSTANTS);
   });

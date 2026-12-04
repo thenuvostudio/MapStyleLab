@@ -102,7 +102,7 @@ describe('live colour updates', () => {
     const layers = calls.map(([l, p]) => `${l}:${p}`);
     expect(new Set(layers).size).toBe(layers.length);
     expect(layers).toContain('label-poi-r1:text-color');
-    expect(layers).toContain('pin-food:text-color');
+    expect(layers).toContain('pin-food-and-drink:text-color');
   });
 
   it('every colour id maps to layers that exist in the style', () => {

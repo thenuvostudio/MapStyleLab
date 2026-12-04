@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { categories, colorCountOf, hasVariants, itemsOf, parseHex } from '../data/categories';
-import { NO_NAME, PIN_ZOOM_MAX, PIN_ZOOM_MIN, pinCategories, pinTypes, zoomPlace } from '../data/pins';
+import { catalogueRows, catalogueSections } from '../data/pinCatalogue.generated';
+import { markersCategory, NO_NAME, PIN_ZOOM_MAX, PIN_ZOOM_MIN, pinCategories, pinTypes, sectionId, zoomPlace } from '../data/pins';
 
 describe('colour data', () => {
   it('has 17 categories with the colour counts from the spec', () => {
@@ -37,12 +38,30 @@ describe('colour data', () => {
 });
 
 describe('pin data', () => {
-  it('has 10 categories and 36 unique types, each in a known category', () => {
-    expect(pinCategories).toHaveLength(10);
-    expect(pinTypes).toHaveLength(36);
-    expect(new Set(pinTypes.map((t) => t.id)).size).toBe(36);
+  it('has one category per section of the style plus My markers, and unique types', () => {
+    expect(pinCategories.map((c) => c.label)).toEqual([...catalogueSections, 'My markers']);
+    expect(pinCategories.at(-1)?.id).toBe(markersCategory);
+    expect(pinTypes).toHaveLength(catalogueRows.length + 1);
+    expect(new Set(pinTypes.map((t) => t.id)).size).toBe(pinTypes.length);
     const ids = new Set(pinCategories.map((c) => c.id));
     for (const t of pinTypes) expect(ids.has(t.category), t.id).toBe(true);
+    for (const c of pinCategories) expect(pinTypes.some((t) => t.category === c.id), c.id).toBe(true);
+    expect(sectionId('Tourism, Entertainment')).toBe('tourism-entertainment');
+  });
+
+  it('keeps every pin type of earlier versions, so their saved settings still load', () => {
+    const ids = new Set(pinTypes.map((t) => t.id));
+    for (const id of [
+      'amenity=restaurant', 'amenity=cafe', 'amenity=fast_food', 'amenity=pub', 'amenity=bar', 'amenity=ice_cream',
+      'shop=supermarket', 'shop=mall', 'shop=department_store', 'shop=convenience', 'shop=bakery', 'shop=butcher',
+      'shop=greengrocer', 'amenity=library', 'amenity=post_office', 'amenity=bank', 'amenity=pharmacy',
+      'amenity=parking', 'amenity=bicycle_parking', 'amenity=charging_station', 'amenity=parking_space',
+      'highway=traffic_signals', 'highway=crossing', 'highway=speed_camera', 'barrier=toll_booth',
+      'amenity=drinking_water', 'amenity=toilets', 'amenity=fountain', 'tourism=hotel', 'tourism=museum',
+      'tourism=viewpoint', 'tourism=camp_site', 'historic=monument', 'historic=castle', 'historic=memorial', 'marker',
+    ]) {
+      expect(ids.has(id), id).toBe(true);
+    }
   });
 
   it('pin category colours point at real colours', () => {
@@ -56,7 +75,6 @@ describe('pin data', () => {
       expect(t.pinZoom).toBeLessThanOrEqual(PIN_ZOOM_MAX);
       if (t.nameZoom !== NO_NAME) expect(t.nameZoom).toBeGreaterThanOrEqual(t.pinZoom);
     }
-    expect(pinTypes.find((t) => t.id === 'historic=memorial')?.on).toBe(false);
   });
 
   it('describes zoom levels', () => {

@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('maplibre-gl', async () => (await import('./fakeMap')).fakeMaplibre);
 
 import App from '../App';
+import { basicPinCategories, pinCategories, pinTypes, pinTypesOf } from '../data/pins';
 import type { FileService } from '../io/fileService';
+import { unavailablePins } from '../map/pinLayers';
 import { initialStyle, useStyleStore } from '../state/styleStore';
 
 const store = () => useStyleStore.getState();
@@ -28,7 +30,7 @@ describe('layout', () => {
     expect(card(0).getByRole('heading', { name: 'Pins' })).toBeTruthy();
     // the Colors card is there but hidden until it turns to the front
     expect(card(1).getByText('Colors', { selector: 'h2' })).toBeTruthy();
-    expect(tick(0).textContent).toBe('Pins10 of 10 shown');
+    expect(tick(0).textContent).toBe(`Pins${basicPinCategories.length} of ${basicPinCategories.length} shown`);
     expect(tick(1).textContent).toBe('Colors13 colours');
     expect(tick(0).getAttribute('aria-selected')).toBe('true');
     // only the front card shows at rest
@@ -90,32 +92,49 @@ describe('layout', () => {
     expect(button.getAttribute('data-tooltip')).toBe('Advanced settings: on');
     expect(card(0).getByText('Advanced settings')).toBeTruthy();
     expect(card(1).getByText('Advanced settings')).toBeTruthy();
-    expect(tick(0).textContent).toBe('Pins35 of 36 types');
+    const shown = pinTypes.filter((t) => t.on).length;
+    expect(tick(0).textContent).toBe(`Pins${shown} of ${pinTypes.length} types`);
     expect(tick(1).textContent).toBe('Colors159 colours');
   });
 });
 
 describe('basic Pins card', () => {
-  it('turns a category on and off and moves its zoom', () => {
-    render(<App />);
-    const row = within(screen.getByTestId('pin-cat-food'));
-    expect(row.getByText('from z13')).toBeTruthy();
-    fireEvent.click(row.getByRole('button', { name: 'Food & drink zoom: later' }));
-    expect(row.getByText('from z14')).toBeTruthy();
-    expect(store().pinOf('amenity=pub').pinZoom).toBe(14);
+  const FOOD = 'food-and-drink';
 
-    fireEvent.click(row.getByRole('switch', { name: 'Show Food & drink' }));
-    expect(store().pinOf('amenity=cafe').on).toBe(false);
-    expect(screen.getByTestId('pin-cat-food').className).toContain('off');
-    expect((row.getByRole('button', { name: 'Food & drink zoom: later' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(tick(0).textContent).toBe('Pins9 of 10 shown');
+  it('has one row per section of the style, each with only a switch', () => {
+    render(<App />);
+    for (const c of basicPinCategories) expect(screen.getByTestId(`pin-cat-${c.id}`).textContent).toContain(c.label);
+    // these sections are only on the advanced card
+    for (const id of ['passable-barriers', 'impassable-barriers', 'public-transport-mode-icons', 'car-profile-priority-icons', 'pedestrian-profile-priority-icons']) {
+      expect(screen.queryByTestId(`pin-cat-${id}`), id).toBeNull();
+    }
+    expect(basicPinCategories).toHaveLength(pinCategories.length - 5);
+    const row = within(screen.getByTestId(`pin-cat-${FOOD}`));
+    expect(row.queryAllByRole('button')).toHaveLength(0); // no zoom stepper
+    expect(row.getByRole('switch', { name: 'Show Food and Drink' })).toBeTruthy();
   });
 
-  it('notes the pin types the map can\'t show', () => {
+  it('turns a whole section on and off', () => {
     render(<App />);
-    const road = screen.getByTestId('pin-cat-road');
-    expect(road.textContent).toContain('Traffic lights, Pedestrian crossing, Speed camera: not on this map');
-    expect(screen.getByTestId('pin-cat-food').textContent).not.toContain('not on this map');
+    const row = within(screen.getByTestId(`pin-cat-${FOOD}`));
+    fireEvent.click(row.getByRole('switch', { name: 'Show Food and Drink' }));
+    expect(pinTypesOf(FOOD).every((t) => !store().pinOf(t.id).on)).toBe(true);
+    expect(screen.getByTestId(`pin-cat-${FOOD}`).className).toContain('off');
+    expect(tick(0).textContent).toBe(`Pins${basicPinCategories.length - 1} of ${basicPinCategories.length} shown`);
+    fireEvent.click(row.getByRole('switch', { name: 'Show Food and Drink' }));
+    expect(pinTypesOf(FOOD).every((t) => store().pinOf(t.id).on)).toBe(true);
+  });
+
+  it('counts the pin types the map can\'t show', () => {
+    render(<App />);
+    const traffic = pinTypesOf('traffic-transportation');
+    const missing = traffic.filter((t) => t.id in unavailablePins).length;
+    expect(screen.getByTestId('pin-cat-traffic-transportation').textContent).toContain(
+      `${missing} of ${traffic.length} types not on this map`,
+    );
+    const shops = pinTypesOf('shops');
+    expect(shops.some((t) => t.id in unavailablePins)).toBe(true);
+    expect(screen.getByTestId('pin-cat-markers').textContent).not.toContain('not on this map');
   });
 
   it('lists My markers in its own group', () => {
@@ -126,79 +145,100 @@ describe('basic Pins card', () => {
 });
 
 describe('advanced Pins card', () => {
-  it('groups by category, with Food & drink and Parking open', () => {
+  const FOOD = 'Food and Drink';
+  const openGroup = (name: string) => fireEvent.click(card(0).getByRole('button', { name: new RegExp(`^${name}`) }));
+
+  it('groups by section, with Food and Drink open', () => {
     render(<App />);
     toggleAdvanced();
-    const food = card(0).getByRole('region', { name: 'Food & drink' });
-    expect(within(food).getByRole('button', { name: /Food & drink/, expanded: true })).toBeTruthy();
-    expect(within(food).getByText('6/6 shown')).toBeTruthy();
-    const big = card(0).getByRole('region', { name: 'Big stores' });
-    expect(within(big).getByRole('button', { name: /Big stores/, expanded: false })).toBeTruthy();
+    const food = card(0).getByRole('region', { name: FOOD });
+    expect(within(food).getByRole('button', { name: new RegExp(FOOD), expanded: true })).toBeTruthy();
+    const n = pinTypesOf('food-and-drink').length;
+    expect(within(food).getByText(`${n}/${n} shown`)).toBeTruthy();
+    const shops = card(0).getByRole('region', { name: 'Shops' });
+    expect(within(shops).getByRole('button', { name: /Shops/, expanded: false })).toBeTruthy();
+    // a closed group builds no rows
+    expect(screen.queryByTestId('pin-row-shop=bakery')).toBeNull();
+    openGroup('Shops');
+    expect(screen.getByTestId('pin-row-shop=bakery')).toBeTruthy();
   });
 
   it('edits one pin type: on/off, pin zoom, name zoom', () => {
+    useStyleStore.setState({ pins: { ...store().pins, 'amenity=cafe': { on: true, pinZoom: 15, nameZoom: 16 } } });
     render(<App />);
     toggleAdvanced();
     const row = within(screen.getByTestId('pin-row-amenity=cafe'));
-    fireEvent.click(row.getByRole('button', { name: 'Café pin zoom: earlier' }));
+    fireEvent.click(row.getByRole('button', { name: 'Cafe pin zoom: earlier' }));
     expect(store().pinOf('amenity=cafe')).toEqual({ on: true, pinZoom: 14, nameZoom: 16 });
-    fireEvent.click(row.getByRole('button', { name: 'Café name zoom: later' }));
+    fireEvent.click(row.getByRole('button', { name: 'Cafe name zoom: later' }));
     expect(store().pinOf('amenity=cafe').nameZoom).toBe(17);
-    fireEvent.click(row.getByRole('switch', { name: 'Show Café' }));
+    fireEvent.click(row.getByRole('switch', { name: 'Show Cafe' }));
     expect(store().pinOf('amenity=cafe').on).toBe(false);
     expect(row.getAllByText('off')).toHaveLength(2);
-    // types without a name show a dash and their name stepper is off
+  });
+
+  it('types without a name show a dash and their name stepper is off', () => {
+    useStyleStore.setState({ pins: { ...store().pins, 'highway=crossing': { on: true, pinZoom: 17, nameZoom: 23 } } });
+    render(<App />);
+    toggleAdvanced();
+    openGroup('Traffic \\+ Transportation');
     const crossing = within(screen.getByTestId('pin-row-highway=crossing'));
     expect(crossing.getByText('—')).toBeTruthy();
-    expect((crossing.getByRole('button', { name: 'Pedestrian crossing name zoom: later' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((crossing.getByRole('button', { name: 'Crossing name zoom: later' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('greys out pin types the map can\'t show, but keeps them editable', () => {
     render(<App />);
     toggleAdvanced();
+    openGroup('Traffic \\+ Transportation');
     const signals = screen.getByTestId('pin-row-highway=traffic_signals');
     expect(signals.className).toContain('not-shown');
     expect(signals.title).toMatch(/OpenMapTiles/);
-    fireEvent.click(within(signals).getByRole('button', { name: 'Traffic lights pin zoom: later' }));
-    expect(store().pinOf('highway=traffic_signals').pinZoom).toBe(16);
-    expect(screen.getByTestId('pin-row-barrier=toll_booth').className).not.toContain('not-shown');
+    const before = store().pinOf('highway=traffic_signals').pinZoom;
+    fireEvent.click(within(signals).getByRole('button', { name: 'Traffic signals pin zoom: earlier' }));
+    expect(store().pinOf('highway=traffic_signals').pinZoom).toBe(before - 1);
+    expect(screen.getByTestId('pin-row-amenity=cafe').className).not.toContain('not-shown');
   });
 
   it('the eye hides a whole group and collapses it; again shows all', () => {
     render(<App />);
     toggleAdvanced();
-    const food = card(0).getByRole('region', { name: 'Food & drink' });
-    fireEvent.click(within(food).getByRole('button', { name: 'Hide all in Food & drink' }));
-    expect(['amenity=restaurant', 'amenity=cafe', 'amenity=bar'].map((id) => store().pinOf(id).on)).toEqual([false, false, false]);
-    expect(within(food).getByRole('button', { name: /Food & drink/, expanded: false })).toBeTruthy();
-    expect(within(food).getByText('0/6 shown')).toBeTruthy();
-    fireEvent.click(within(food).getByRole('button', { name: 'Show all in Food & drink' }));
+    const food = card(0).getByRole('region', { name: FOOD });
+    const n = pinTypesOf('food-and-drink').length;
+    fireEvent.click(within(food).getByRole('button', { name: `Hide all in ${FOOD}` }));
+    expect(pinTypesOf('food-and-drink').every((t) => !store().pinOf(t.id).on)).toBe(true);
+    expect(within(food).getByRole('button', { name: new RegExp(FOOD), expanded: false })).toBeTruthy();
+    expect(within(food).getByText(`0/${n} shown`)).toBeTruthy();
+    fireEvent.click(within(food).getByRole('button', { name: `Show all in ${FOOD}` }));
     expect(store().pinOf('amenity=cafe').on).toBe(true);
   });
 
   it('bulk buttons shift every pin in the group', () => {
+    useStyleStore.setState({ pins: { ...store().pins, 'amenity=restaurant': { on: true, pinZoom: 14, nameZoom: 16 } } });
     render(<App />);
     toggleAdvanced();
-    const food = card(0).getByRole('region', { name: 'Food & drink' });
+    const food = card(0).getByRole('region', { name: FOOD });
     fireEvent.click(within(food).getByText('All later +1'));
     expect(store().pinOf('amenity=restaurant')).toEqual({ on: true, pinZoom: 15, nameZoom: 17 });
     fireEvent.click(within(food).getByText('All earlier −1'));
     expect(store().pinOf('amenity=restaurant')).toEqual({ on: true, pinZoom: 14, nameZoom: 16 });
   });
 
-  it('groups by zoom level, all open, hidden types last', () => {
+  it('groups by zoom level, closed, hidden types last', () => {
+    store().setPinsOn(['amenity=cafe', 'amenity=bar'], false);
     render(<App />);
     toggleAdvanced();
     fireEvent.click(card(0).getByRole('button', { name: 'Zoom level' }));
     const titles = card(0)
       .getAllByRole('region')
       .map((r) => r.getAttribute('aria-label'));
-    expect(titles[0]).toBe('Pins from zoom 10 · city');
+    expect(titles[0]).toMatch(/^Pins from zoom \d+ · /);
     expect(titles[titles.length - 1]).toBe('Hidden');
-    expect(card(0).getAllByRole('button', { expanded: true })).toHaveLength(titles.length);
-    expect(within(card(0).getByRole('region', { name: 'Hidden' })).getByText('1 type')).toBeTruthy();
+    expect(card(0).queryAllByRole('button', { expanded: true })).toHaveLength(0);
+    expect(within(card(0).getByRole('region', { name: 'Hidden' })).getByText('2 types')).toBeTruthy();
   });
 });
+
 
 describe('Colors cards', () => {
   it('the basic card has the 13 main colours; the hex code opens a picker that edits live', () => {

@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { NO_NAME } from '../data/pins';
+import { NO_NAME, pinTypes, pinTypesOf } from '../data/pins';
+import type { PinState } from '../io/styleXml';
 import { initialStyle, pinSelectors, useStyleStore } from '../state/styleStore';
 
 const store = () => useStyleStore.getState();
+/** Puts pins in a known state (the defaults come from OsmAnd's style and may change). */
+const setPins = (pins: Record<string, PinState>) =>
+  useStyleStore.setState({ pins: { ...store().pins, ...pins }, dirty: false });
 
 beforeEach(() => useStyleStore.setState(initialStyle()));
 
@@ -61,7 +65,11 @@ describe('colours', () => {
 
 describe('pins', () => {
   it('stepPin moves the pin only, pushing the name up when needed', () => {
-    store().stepPin('amenity=restaurant', 1); // 14/16 → 15/16
+    setPins({
+      'amenity=restaurant': { on: true, pinZoom: 14, nameZoom: 16 },
+      'highway=crossing': { on: true, pinZoom: 16, nameZoom: NO_NAME },
+    });
+    store().stepPin('amenity=restaurant', 1);
     expect(store().pinOf('amenity=restaurant')).toEqual({ on: true, pinZoom: 15, nameZoom: 16 });
     store().stepPin('amenity=restaurant', 3); // → 18, name pushed to 18
     expect(store().pinOf('amenity=restaurant')).toEqual({ on: true, pinZoom: 18, nameZoom: 18 });
@@ -74,6 +82,10 @@ describe('pins', () => {
   });
 
   it('stepName stays between the pin and the last level', () => {
+    setPins({
+      'amenity=cafe': { on: true, pinZoom: 15, nameZoom: 16 },
+      'highway=crossing': { on: true, pinZoom: 16, nameZoom: NO_NAME },
+    });
     store().stepName('amenity=cafe', -5);
     expect(store().pinOf('amenity=cafe').nameZoom).toBe(15);
     store().stepName('amenity=cafe', 50);
@@ -83,22 +95,26 @@ describe('pins', () => {
   });
 
   it('no-op changes do not mark dirty', () => {
+    setPins({ 'amenity=cafe': { on: true, pinZoom: 15, nameZoom: 16 } });
     store().setPinsOn(['amenity=cafe'], true);
     store().stepPin('marker', -1);
     expect(store().dirty).toBe(false);
   });
 
   it('category helpers', () => {
-    const ids = pinSelectors.idsOf('food');
-    expect(pinSelectors.categoryZoom(store().pins, 'food')).toBe(13);
+    const ids = pinSelectors.idsOf('food-and-drink');
+    expect(ids).toEqual(pinTypesOf('food-and-drink').map((t) => t.id));
+    setPins(Object.fromEntries(ids.map((id, i) => [id, { on: true, pinZoom: 13 + (i % 3), nameZoom: 18 }])));
+    expect(pinSelectors.categoryZoom(store().pins, 'food-and-drink')).toBe(13);
     store().shiftPins(ids, 2);
-    expect(pinSelectors.categoryZoom(store().pins, 'food')).toBe(15);
-    expect(store().pinOf('amenity=cafe')).toEqual({ on: true, pinZoom: 17, nameZoom: 18 });
-    expect(pinSelectors.visibleAt(store().pins, 'food', 14)).toBe(false);
-    expect(pinSelectors.visibleAt(store().pins, 'food', 15)).toBe(true);
+    expect(pinSelectors.categoryZoom(store().pins, 'food-and-drink')).toBe(15);
+    expect(pinSelectors.visibleAt(store().pins, 'food-and-drink', 14)).toBe(false);
+    expect(pinSelectors.visibleAt(store().pins, 'food-and-drink', 15)).toBe(true);
+    const shownBefore = pinSelectors.shownCount(store().pins);
     store().setPinsOn(ids, false);
-    expect(pinSelectors.categoryOn(store().pins, 'food')).toBe(false);
-    expect(pinSelectors.categoryShownCount(store().pins, 'food')).toBe(0);
-    expect(pinSelectors.shownCount(store().pins)).toBe(36 - 1 - 6);
+    expect(pinSelectors.categoryOn(store().pins, 'food-and-drink')).toBe(false);
+    expect(pinSelectors.categoryShownCount(store().pins, 'food-and-drink')).toBe(0);
+    expect(pinSelectors.shownCount(store().pins)).toBe(shownBefore - ids.length);
+    expect(pinSelectors.shownCount(initialStyle().pins)).toBe(pinTypes.filter((t) => t.on).length);
   });
 });

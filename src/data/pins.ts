@@ -1,8 +1,10 @@
 /**
- * Pin (POI icon) settings shown on the Pins cards (ported from
- * lib/data/pins.dart). Saved in the style XML next to the colours, as
- * `osmEditor.pin.<id>` constants (see io/styleXml.ts).
+ * Pin (POI icon) settings shown on the Pins cards. The pin types and their
+ * default zooms come from OsmAnd's default.render.xml (see
+ * pinCatalogue.generated.ts); each comment heading of its `<point>` section
+ * is a pin category. Saved in the style XML (see io/styleXml.ts).
  */
+import { catalogueRows, catalogueSections } from './pinCatalogue.generated';
 
 /** One pin category, e.g. "Food & drink". */
 export interface PinCategory {
@@ -35,63 +37,68 @@ export const PIN_ZOOM_MAX = 21;
 /** The "My markers" category, shown in its own group on the basic card. */
 export const markersCategory = 'markers';
 
-function pin(id: string, label: string, category: string, pinZoom: number, nameZoom = NO_NAME, on = true): PinType {
-  return { id, label, category, pinZoom, nameZoom, on };
-}
+/** Colour (`<category>.<key>`) of each section's pins; others use the amenity colour. */
+const sectionColor: Readonly<Record<string, string>> = {
+  Natural: '3.reserve',
+  'Emergency + Health': '14.poi-amenity',
+  'Traffic + Transportation': '17.oneway',
+  Accommodation: '14.poi-accom',
+  'Tourism, Entertainment': '14.poi-tourism',
+  'Sport, leisure': '14.poi-sport',
+  'Other amenities': '14.poi-amenity',
+  'Food and Drink': '14.poi-food',
+  Shops: '14.poi-shop',
+  'Passable barriers': '17.oneway',
+  'Impassable barriers': '17.oneway',
+  'Public transport mode icons': '11.rail',
+  'Car profile priority icons': '17.oneway',
+  'Pedestrian profile priority icons': '11.rail',
+};
+
+/** `Food and Drink` → `food-and-drink`. */
+export const sectionId = (heading: string): string =>
+  heading
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 export const pinCategories: readonly PinCategory[] = [
-  { id: 'food', label: 'Food & drink', colorId: '14.poi-food' },
-  { id: 'big', label: 'Big stores', colorId: '14.poi-shop' },
-  { id: 'grocery', label: 'Groceries', colorId: '14.poi-shop' },
-  { id: 'amenity', label: 'Other amenities', colorId: '14.poi-amenity' },
-  { id: 'parking', label: 'Parking', colorId: '17.route' },
-  { id: 'road', label: 'Road signs & traffic', colorId: '17.oneway' },
-  { id: 'water', label: 'Drinking water & toilets', colorId: '14.poi-accom' },
-  { id: 'tourism', label: 'Tourism & lodging', colorId: '14.poi-tourism' },
-  { id: 'historic', label: 'Historic', colorId: '14.poi-historic' },
+  ...catalogueSections.map((heading) => ({
+    id: sectionId(heading),
+    label: heading,
+    colorId: sectionColor[heading] ?? '14.poi-amenity',
+  })),
   { id: markersCategory, label: 'My markers', colorId: '17.marker' },
 ];
 
+/** Sections left off the basic Pins card (still on the advanced one). */
+const ADVANCED_ONLY = new Set([
+  'Passable barriers',
+  'Impassable barriers',
+  'Public transport mode icons',
+  'Car profile priority icons',
+  'Pedestrian profile priority icons',
+].map(sectionId));
+
+/** The categories with a row on the basic Pins card. */
+export const basicPinCategories: readonly PinCategory[] = pinCategories.filter((c) => !ADVANCED_ONLY.has(c.id));
+
 export const pinTypes: readonly PinType[] = [
-  pin('amenity=restaurant', 'Restaurant', 'food', 14, 16),
-  pin('amenity=cafe', 'Café', 'food', 15, 16),
-  pin('amenity=fast_food', 'Fast food', 'food', 15, 17),
-  pin('amenity=pub', 'Pub', 'food', 13, 15),
-  pin('amenity=bar', 'Bar', 'food', 16, 17),
-  pin('amenity=ice_cream', 'Ice cream', 'food', 16, 17),
-  pin('shop=supermarket', 'Supermarket', 'big', 12, 14),
-  pin('shop=mall', 'Mall', 'big', 11, 13),
-  pin('shop=department_store', 'Department store', 'big', 13, 15),
-  pin('shop=convenience', 'Convenience store', 'grocery', 14, 16),
-  pin('shop=bakery', 'Bakery', 'grocery', 15, 16),
-  pin('shop=butcher', 'Butcher', 'grocery', 16, 17),
-  pin('shop=greengrocer', 'Greengrocer', 'grocery', 16, 17),
-  pin('amenity=library', 'Library', 'amenity', 13, 15),
-  pin('amenity=post_office', 'Post office', 'amenity', 14, 16),
-  pin('amenity=bank', 'Bank', 'amenity', 15, 16),
-  pin('amenity=pharmacy', 'Pharmacy', 'amenity', 14, 16),
-  pin('amenity=parking', 'Car parking', 'parking', 13, 15),
-  pin('amenity=bicycle_parking', 'Bicycle parking', 'parking', 16, 17),
-  pin('amenity=charging_station', 'EV charging station', 'parking', 13, 15),
-  pin('amenity=parking_space', 'Disabled parking space', 'parking', 17, 18),
-  pin('highway=traffic_signals', 'Traffic lights', 'road', 15),
-  pin('highway=crossing', 'Pedestrian crossing', 'road', 16),
-  pin('highway=speed_camera', 'Speed camera', 'road', 12),
-  pin('barrier=toll_booth', 'Toll booth / toll gantry', 'road', 11, 13),
-  pin('amenity=drinking_water', 'Drinking water', 'water', 16, 17),
-  pin('amenity=toilets', 'Toilets', 'water', 14, 16),
-  pin('amenity=fountain', 'Fountain', 'water', 15, 17),
-  pin('tourism=hotel', 'Hotel', 'tourism', 12, 14),
-  pin('tourism=museum', 'Museum', 'tourism', 11, 13),
-  pin('tourism=viewpoint', 'Viewpoint', 'tourism', 10, 12),
-  pin('tourism=camp_site', 'Camp site', 'tourism', 10, 12),
-  pin('historic=monument', 'Monument', 'historic', 13, 15),
-  pin('historic=castle', 'Castle', 'historic', 10, 11),
-  pin('historic=memorial', 'Memorial', 'historic', 15, 16, false),
-  pin('marker', 'My markers', markersCategory, 10),
+  ...catalogueRows.map(([id, label, section, on, pinZoom, nameZoom]) => ({
+    id,
+    label,
+    category: sectionId(catalogueSections[section]),
+    pinZoom,
+    nameZoom,
+    on: on === 1,
+  })),
+  { id: 'marker', label: 'My markers', category: markersCategory, pinZoom: 10, nameZoom: NO_NAME, on: true },
 ];
 
-export const pinTypesOf = (category: string): PinType[] => pinTypes.filter((t) => t.category === category);
+const typesByCategory = new Map<string, PinType[]>();
+for (const t of pinTypes) typesByCategory.set(t.category, [...(typesByCategory.get(t.category) ?? []), t]);
+
+export const pinTypesOf = (category: string): PinType[] => typesByCategory.get(category) ?? [];
 
 /** What each zoom level shows, for group titles. */
 export function zoomPlace(z: number): string {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { NO_NAME } from '../data/pins';
+import { NO_NAME, pinTypes } from '../data/pins';
 import { parseStyle } from '../io/styleXml';
 import { initialStyle, useStyleStore } from '../state/styleStore';
 
@@ -93,7 +93,8 @@ describe('OsmAnd style import', () => {
     // $hotelIconMinZoom is looked up
     expect(p.pins['tourism=hotel']).toEqual({ on: true, pinZoom: 16, nameZoom: 17 });
     // minzoom 25 = hidden; the editor's default zooms are kept for when it is turned on
-    expect(p.pins['highway=traffic_signals']).toEqual({ on: false, pinZoom: 15, nameZoom: NO_NAME });
+    const signals = pinTypes.find((t) => t.id === 'highway=traffic_signals')!;
+    expect(p.pins['highway=traffic_signals']).toEqual({ on: false, pinZoom: signals.pinZoom, nameZoom: signals.nameZoom });
     // kept within the editor's zoom range
     expect(p.pins['tourism=viewpoint']).toMatchObject({ on: true, pinZoom: 10 });
     // types the style has no rule for are left to the defaults
@@ -188,8 +189,9 @@ describe('OsmAnd style export', () => {
     store().importXml('Minimalist.render.xml', SAMPLE);
     store().setPinsOn(['highway=traffic_signals'], true);
     const out = store().exportXml();
-    expect(attr(out, '[tag="highway"][value="traffic_signals"][icon]', 'minzoom')).toBe('15');
-    // the editor's default has no name for traffic lights, so it stays hidden
-    expect(attr(out, 'text [tag="highway"][value="traffic_signals"]', 'minzoom')).toBe('25');
+    // it comes back at the editor's default zooms
+    const signals = pinTypes.find((t) => t.id === 'highway=traffic_signals')!;
+    expect(attr(out, '[tag="highway"][value="traffic_signals"][icon]', 'minzoom')).toBe(String(signals.pinZoom));
+    expect(attr(out, 'text [tag="highway"][value="traffic_signals"]', 'minzoom')).toBe(String(signals.nameZoom));
   });
 });

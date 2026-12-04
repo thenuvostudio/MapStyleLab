@@ -2,7 +2,7 @@ import './editor.css';
 
 import { useState } from 'react';
 
-import { pinCategories, pinTypes } from '../../data/pins';
+import { basicPinCategories, pinTypes } from '../../data/pins';
 import { browserFileService, type FileService } from '../../io/fileService';
 import { pinSelectors, useStyleStore } from '../../state/styleStore';
 import { MenuIcon, SlidersIcon } from '../icons';
@@ -24,13 +24,13 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
   const [tools, setTools] = useState(false);
   const pins = useStyleStore((s) => s.pins);
 
-  const categoriesOn = pinCategories.filter((c) => pinSelectors.categoryOn(pins, c.id)).length;
+  const categoriesOn = basicPinCategories.filter((c) => pinSelectors.categoryOn(pins, c.id)).length;
   const stops: RulerStop[] = [
     {
       label: 'Pins',
       count: advanced
         ? `${pinSelectors.shownCount(pins)} of ${pinTypes.length} types`
-        : `${categoriesOn} of ${pinCategories.length} shown`,
+        : `${categoriesOn} of ${basicPinCategories.length} shown`,
       tint: CARD_TINTS[0],
     },
     { label: 'Colors', count: `${advanced ? allColorCount : basicColorCount} colours`, tint: CARD_TINTS[1] },

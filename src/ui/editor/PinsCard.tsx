@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { markersCategory, NO_NAME, pinCategories, pinTypes, pinTypesOf, zoomPlace, type PinType } from '../../data/pins';
+import { basicPinCategories, markersCategory, NO_NAME, pinCategories, pinTypes, pinTypesOf, zoomPlace, type PinType } from '../../data/pins';
 import type { PinState } from '../../io/styleXml';
 import { unavailablePins } from '../../map/pinLayers';
 import { pinSelectors, useStyleStore } from '../../state/styleStore';
@@ -25,11 +25,14 @@ function CategoryRow({ category, label }: { category: string; label: string }) {
   const pins = useStyleStore((s) => s.pins);
   const color = useCategoryColor(category);
   const on = pinSelectors.categoryOn(pins, category);
-  const ids = pinSelectors.idsOf(category);
-  const { setPinsOn, shiftPins } = useStyleStore.getState();
-  const missing = pinTypesOf(category).filter((t) => t.id in unavailablePins);
+  const types = pinTypesOf(category);
+  const missing = types.filter((t) => t.id in unavailablePins).length;
   const note =
-    missing.length > 0 ? `${missing.map((t) => t.label).join(', ')}: not on this map (OpenMapTiles data doesn't include them).` : undefined;
+    missing === 0
+      ? undefined
+      : missing === types.length
+        ? "Not on this map (OpenMapTiles data doesn't include them)."
+        : `${missing} of ${types.length} types not on this map (OpenMapTiles data doesn't include them).`;
   return (
     <div className={`row${on ? '' : ' off'}`} data-testid={`pin-cat-${category}`}>
       <PinIcon color={color} />
@@ -42,13 +45,7 @@ function CategoryRow({ category, label }: { category: string; label: string }) {
           </>
         )}
       </span>
-      <ZoomStepper
-        name={`${label} zoom`}
-        value={`from z${pinSelectors.categoryZoom(pins, category)}`}
-        enabled={on}
-        onStep={(d) => shiftPins(ids, d)}
-      />
-      <Toggle on={on} label={`Show ${label}`} onChange={(v) => setPinsOn(ids, v)} />
+      <Toggle on={on} label={`Show ${label}`} onChange={(v) => useStyleStore.getState().setPinsOn(pinSelectors.idsOf(category), v)} />
     </div>
   );
 }
@@ -57,7 +54,7 @@ function BasicPins() {
   return (
     <CardFrame tint={CARD_TINTS[0]} advanced={false} title="Pins">
       <GroupLabel>Points of interest</GroupLabel>
-      {pinCategories
+      {basicPinCategories
         .filter((c) => c.id !== markersCategory)
         .map((c) => (
           <CategoryRow key={c.id} category={c.id} label={c.label} />
@@ -71,7 +68,7 @@ function BasicPins() {
 // ------------------------------------------------------------ advanced
 
 const zoomKey = (s: PinState) => (s.on ? String(s.pinZoom) : 'off');
-const DEFAULT_OPEN = ['food', 'parking'];
+const DEFAULT_OPEN = ['food-and-drink'];
 
 function PinTypeRow({ type }: { type: PinType }) {
   const state = useStyleStore((s) => s.pins[type.id]);
@@ -155,17 +152,22 @@ function AdvancedPins() {
           />
         }
       >
-        <div className="bulk">
-          <button type="button" onClick={() => shiftPins(ids, -1)}>
-            All earlier −1
-          </button>
-          <button type="button" onClick={() => shiftPins(ids, 1)}>
-            All later +1
-          </button>
-        </div>
-        {list.map((t) => (
-          <PinTypeRow key={t.id} type={t} />
-        ))}
+        {/* rows are only built for open groups: there are hundreds of types */}
+        {open.has(gid) && (
+          <>
+            <div className="bulk">
+              <button type="button" onClick={() => shiftPins(ids, -1)}>
+                All earlier −1
+              </button>
+              <button type="button" onClick={() => shiftPins(ids, 1)}>
+                All later +1
+              </button>
+            </div>
+            {list.map((t) => (
+              <PinTypeRow key={t.id} type={t} />
+            ))}
+          </>
+        )}
       </CollapsibleGroup>
     );
   };
@@ -197,7 +199,8 @@ function AdvancedPins() {
           onSelect={(i) => {
             const zoom = i === 1;
             setByZoom(zoom);
-            setOpen(new Set(zoom ? pinTypes.map((t) => `z:${zoomKey(pins[t.id])}`) : DEFAULT_OPEN));
+            // hundreds of types: zoom groups start closed
+            setOpen(new Set(zoom ? [] : DEFAULT_OPEN));
           }}
         />
       </div>

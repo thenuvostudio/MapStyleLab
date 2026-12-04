@@ -12,54 +12,47 @@
  */
 import type { ExpressionSpecification, FilterSpecification } from 'maplibre-gl';
 
-import { markersCategory, NO_NAME, pinCategories, pinTypesOf, type PinType } from '../data/pins';
+import { markersCategory, NO_NAME, pinCategories, pinTypes, pinTypesOf, type PinType } from '../data/pins';
 import type { PinState } from '../io/styleXml';
 import type { ColorId } from './colorBindings';
 
-/** OpenMapTiles `poi.subclass` of each pin type that the map data has. */
-export const pinSubclass: Readonly<Record<string, string>> = {
-  'amenity=restaurant': 'restaurant',
-  'amenity=cafe': 'cafe',
-  'amenity=fast_food': 'fast_food',
-  'amenity=pub': 'pub',
-  'amenity=bar': 'bar',
-  'amenity=ice_cream': 'ice_cream',
-  'shop=supermarket': 'supermarket',
-  'shop=mall': 'mall',
-  'shop=department_store': 'department_store',
-  'shop=convenience': 'convenience',
-  'shop=bakery': 'bakery',
-  'shop=butcher': 'butcher',
-  'shop=greengrocer': 'greengrocer',
-  'amenity=library': 'library',
-  'amenity=post_office': 'post_office',
-  'amenity=bank': 'bank',
-  'amenity=pharmacy': 'pharmacy',
-  'amenity=parking': 'parking',
-  'amenity=bicycle_parking': 'bicycle_parking',
-  'amenity=charging_station': 'charging_station',
-  'barrier=toll_booth': 'toll_booth',
-  'amenity=drinking_water': 'drinking_water',
-  'amenity=toilets': 'toilets',
-  'tourism=hotel': 'hotel',
-  'tourism=museum': 'museum',
-  'tourism=viewpoint': 'viewpoint',
-  'tourism=camp_site': 'camp_site',
-  'historic=monument': 'monument',
-  'historic=castle': 'castle',
-};
-
 const NOT_IN_DATA = "Not on this map: OpenMapTiles data doesn't include it.";
 
-/** Pin types the map can't show, with the reason (shown in the Pins cards). */
-export const unavailablePins: Readonly<Record<string, string>> = {
-  'amenity=parking_space': NOT_IN_DATA,
-  'highway=traffic_signals': NOT_IN_DATA,
-  'highway=crossing': NOT_IN_DATA,
-  'highway=speed_camera': NOT_IN_DATA,
-  'amenity=fountain': NOT_IN_DATA,
-  'historic=memorial': NOT_IN_DATA,
+/** OSM keys whose values OpenMapTiles keeps as the `poi.subclass`. */
+const MAPPED_KEYS = new Set(['amenity', 'shop', 'tourism', 'leisure', 'historic']);
+
+/** Types of other keys that OpenMapTiles has as POIs. */
+const EXTRA: Readonly<Record<string, string>> = {
+  'barrier=toll_booth': 'toll_booth',
+  'highway=bus_stop': 'bus_stop',
+  'railway=station': 'station',
+  'railway=halt': 'halt',
+  'railway=tram_stop': 'tram_stop',
 };
+
+/** Types of those keys that the data still leaves out. */
+const LEFT_OUT = new Set(['amenity=parking_space', 'amenity=fountain', 'historic=memorial']);
+
+/** OpenMapTiles `poi.subclass` of each pin type that the map data has (first type wins a subclass). */
+export const pinSubclass: Readonly<Record<string, string>> = (() => {
+  const out: Record<string, string> = {};
+  const taken = new Set<string>();
+  for (const t of pinTypes) {
+    const eq = t.id.indexOf('=');
+    const key = t.id.slice(0, eq);
+    const value = t.id.slice(eq + 1);
+    const subclass = EXTRA[t.id] ?? (MAPPED_KEYS.has(key) && !LEFT_OUT.has(t.id) ? value : null);
+    if (subclass == null || taken.has(subclass)) continue;
+    taken.add(subclass);
+    out[t.id] = subclass;
+  }
+  return out;
+})();
+
+/** Pin types the map can't show, with the reason (shown in the Pins cards). */
+export const unavailablePins: Readonly<Record<string, string>> = Object.fromEntries(
+  pinTypes.filter((t) => t.category !== markersCategory && !(t.id in pinSubclass)).map((t) => [t.id, NOT_IN_DATA]),
+);
 
 /** Every subclass some pin type covers; other POIs keep the plain POI labels. */
 export const pinnedSubclasses: readonly string[] = Object.values(pinSubclass);

@@ -265,6 +265,8 @@ function writeInto(baseXml: string, values: StyleValues): string {
   for (const t of pinTypes) {
     const before = imported.pins[t.id];
     if (before) osm.writePin(t.id, before, values.pinOf(t.id));
+    // the style's own rules hold a shown pin; a constant only remembers the zooms of a hidden one
+    if (osm.readPin(t.id, values.pinOf(t.id)) != null && values.pinOf(t.id).on) linked.add(pinConstantName(t.id));
   }
 
   const root = doc.documentElement;
