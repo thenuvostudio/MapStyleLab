@@ -191,14 +191,22 @@ describe('advanced Pins card', () => {
   const FOOD = 'Food and Drink';
   const openGroup = (name: string) => fireEvent.click(card(0).getByRole('button', { name: new RegExp(`^${name}`) }));
 
-  it('big sections show their types in sub-groups', async () => {
-    render(<App />);
-    toggleAdvanced();
-    openGroup('Other amenities');
-    const other = card(0).getByRole('region', { name: 'Other amenities' });
-    expect(within(other).getByText(/^Money & banking · \d+$/)).toBeTruthy();
-    // the rows of big groups are built a batch at a time
-    expect(await within(other).findByText(/^Offices · \d+$/, undefined, { timeout: 5000 })).toBeTruthy();
+  it('big sections show their types in sub-groups', () => {
+    // the rows of big groups are built a batch per frame: run the frames on a fake clock
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    try {
+      render(<App />);
+      toggleAdvanced();
+      openGroup('Other amenities');
+      const other = card(0).getByRole('region', { name: 'Other amenities' });
+      expect(within(other).getByText(/^Money & banking · \d+$/)).toBeTruthy();
+      expect(within(other).queryByText(/^Offices · \d+$/)).toBeNull();
+      // each batch asks for the next frame once it is on screen
+      for (let i = 0; i < 40; i++) act(() => vi.advanceTimersToNextFrame());
+      expect(within(other).getByText(/^Offices · \d+$/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('groups by section, with Food and Drink open', () => {
