@@ -31,6 +31,11 @@ export class FakeMap {
     return this;
   }
 
+  off(type: string, handler: Handler) {
+    this.handlers.set(type, (this.handlers.get(type) ?? []).filter((h) => h !== handler));
+    return this;
+  }
+
   fire(type: string, e?: unknown) {
     for (const h of this.handlers.get(type) ?? []) h(e);
   }
@@ -79,6 +84,24 @@ export class FakeMap {
   updateImage(id: string, image: unknown) {
     this.images.set(id, image);
   }
+
+  /** What `queryRenderedFeatures` finds (any box); tests set it. */
+  rendered: { layer: { id: string }; properties?: Record<string, unknown> }[] = [];
+  queryBoxes: unknown[] = [];
+  queryRenderedFeatures(box: unknown) {
+    this.queryBoxes.push(box);
+    return this.rendered;
+  }
+
+  doubleClickZoomOn = true;
+  doubleClickZoom = {
+    enable: () => {
+      this.doubleClickZoomOn = true;
+    },
+    disable: () => {
+      this.doubleClickZoomOn = false;
+    },
+  };
 
   remove() {
     this.removed = true;

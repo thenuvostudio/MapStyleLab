@@ -114,6 +114,33 @@
   background: rgba(255, 250, 240, 0.1);
 }
 
+/* a row picked from the map glows twice once the card has glided to it (FLASH_MS in scrollToGroup.ts) */
+.color-row[data-flash],
+.prow[data-flash] {
+  animation: row-flash 0.8s ease-in-out 2;
+}
+
+@keyframes row-flash {
+  0%,
+  100% {
+    background: transparent;
+    box-shadow: none;
+  }
+  50% {
+    background: rgba(255, 250, 240, 0.22);
+    box-shadow: 0 0 0 1px rgba(255, 250, 240, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .color-row[data-flash],
+  .prow[data-flash] {
+    animation: none;
+    background: rgba(255, 250, 240, 0.22);
+    box-shadow: 0 0 0 1px rgba(255, 250, 240, 0.55);
+  }
+}
+
 .row .name,
 .color-row .name {
   flex: 1;

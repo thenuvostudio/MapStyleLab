@@ -1,18 +1,20 @@
 import './editor.css';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { categories, colorCountOf } from '../../data/categories';
 import { basicPinCategories, pinCategories, pinTypesOf } from '../../data/pins';
 import { browserFileService, type FileService } from '../../io/fileService';
 import type { PinState } from '../../io/styleXml';
+import { usePickStore } from '../../state/pickStore';
 import { pinSelectors, useStyleStore } from '../../state/styleStore';
 import { MenuIcon, SlidersIcon } from '../icons';
-import { basicColorCount, CARD_TINTS } from './cardData';
+import { basicColorCount, CARD_TINTS, pinRowKey } from './cardData';
 import { ColorsCard } from './ColorsCard';
 import { Cylinder } from './Cylinder';
 import { DEFAULT_PIN_CATEGORY, PinsCard } from './PinsCard';
 import { Ruler, type RulerStop } from './Ruler';
+import type { RowFocus } from './scrollToGroup';
 import { Toast, type ToastMessage } from './Toast';
 import { ToolsDialog } from './ToolsDialog';
 
@@ -31,6 +33,10 @@ const FIRST_STOPS: readonly number[] = [
   ),
   pinCategories.length,
 ];
+
+/** Advanced: the stop of a pin category, or of a colour category. */
+const pinStop = (category: string) => pinCategories.findIndex((c) => c.id === category);
+const colorStop = (num: number) => pinCategories.length + categories.findIndex((c) => c.num === num);
 
 function advancedStops(pins: Readonly<Record<string, PinState>>): Stop[] {
   return [
@@ -55,6 +61,10 @@ function advancedStops(pins: Readonly<Record<string, PinState>>): Stop[] {
  * top right. With Advanced settings on, the ruler lists every category of
  * both cards: moving it turns to that category's card, opens the category
  * and closes the one before.
+ *
+ * A pick from the map (the pick store's focus request) turns Advanced
+ * settings on, moves the ruler to the picked thing's category, and has
+ * its card glide to the row and flash it.
  */
 export function EditSide({ files = browserFileService }: { files?: FileService }) {
   const [stop, setStop] = useState(0);
@@ -64,6 +74,24 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
   const pins = useStyleStore((s) => s.pins);
   /** Advanced: the stop each card was last on, to come back to it. */
   const lastStops = useRef([...FIRST_STOPS]);
+  /** The row picked from the map, for the card it is on. */
+  const [highlight, setHighlight] = useState<(RowFocus & { card: number }) | null>(null);
+  const request = usePickStore((s) => s.focus);
+
+  useEffect(() => {
+    if (!request) return;
+    const { target, at } = request;
+    const [c, i, row] =
+      target.kind === 'pin'
+        ? [0, pinStop(target.category), pinRowKey(target.typeId)]
+        : [1, colorStop(target.num), target.id];
+    if (i < 0) return;
+    lastStops.current[c] = i;
+    // oxlint-disable-next-line react/set-state-in-effect -- following a pick made on the map
+    setAdvanced(true);
+    setStop(i);
+    setHighlight({ card: c, row, at });
+  }, [request]);
 
   const categoriesOn = basicPinCategories.filter((c) => pinSelectors.categoryOn(pins, c.id)).length;
   const stops: Stop[] = advanced
@@ -76,16 +104,20 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
   const card = current.card;
 
   const goStop = (i: number) => {
+    // a pick's row stays highlighted only until the ruler moves on
+    if (i !== stop) setHighlight(null);
     setStop(i);
     if (advanced) lastStops.current[stops[i].card] = i;
   };
   // the cards turned (dragged): advanced goes back to the category last used on that card
   const goCard = (c: number) => {
     if (c === card) return;
+    setHighlight(null);
     setStop(advanced ? lastStops.current[c] : c);
   };
   const toggleAdvanced = () => {
     const next = !advanced;
+    setHighlight(null);
     setAdvanced(next);
     setStop(next ? lastStops.current[card] : card);
   };
@@ -100,11 +132,13 @@ export function EditSide({ files = browserFileService }: { files?: FileService }
             key={`pins-${advanced}`}
             advanced={advanced}
             focus={advanced && card === 0 ? (current.focus as string) : undefined}
+            highlight={advanced && highlight?.card === 0 ? highlight : undefined}
           />,
           <ColorsCard
             key={`colors-${advanced}`}
             advanced={advanced}
             focus={advanced && card === 1 ? (current.focus as number) : undefined}
+            highlight={advanced && highlight?.card === 1 ? highlight : undefined}
           />,
         ]}
       />

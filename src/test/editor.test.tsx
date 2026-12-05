@@ -7,11 +7,16 @@ import App from '../App';
 import { basicPinCategories, pinCategories, pinTypes, pinTypesOf } from '../data/pins';
 import type { FileService } from '../io/fileService';
 import { unavailablePins } from '../map/pinLayers';
+import { pickTargets } from '../map/pickTargets';
+import { initialPick, usePickStore } from '../state/pickStore';
 import { initialStyle, useStyleStore } from '../state/styleStore';
 
 const store = () => useStyleStore.getState();
 
-beforeEach(() => useStyleStore.setState(initialStyle()));
+beforeEach(() => {
+  useStyleStore.setState(initialStyle());
+  usePickStore.setState(initialPick());
+});
 
 const face = (i: number) => screen.getByTestId(`face-${i}`);
 const card = (i: number) => within(face(i));
@@ -417,6 +422,70 @@ describe('Colors cards', () => {
     expect(office.className).toContain('not-shown');
     expect(office.title).toContain('kind of building');
     expect(screen.getByTestId('color-4.building').className).not.toContain('not-shown');
+  });
+});
+
+describe('jump to a pick from the map', () => {
+  /** The first target of a feature of [layer] picked at [zoom]. */
+  const pick = (layer: string, properties: Record<string, unknown> = {}, zoom = 15) =>
+    act(() => usePickStore.getState().requestFocus(pickTargets([{ layer: { id: layer }, properties }], zoom)[0]));
+  const isOpen = (c: number, name: string) =>
+    card(c).getByRole('region', { name }).querySelector('.gtoggle')!.getAttribute('aria-expanded') === 'true';
+  const flashing = (testId: string) => screen.getByTestId(testId).hasAttribute('data-flash');
+  const slow = { timeout: 3000 };
+
+  it('a colour turns Advanced on, opens its category and flashes its row', async () => {
+    render(<App />);
+    pick('building');
+    settle();
+    expect(screen.getByRole('button', { name: 'Advanced settings' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('tab', { selected: true }).textContent).toMatch(/^Buildings/);
+    expect(face(1).getAttribute('aria-hidden')).not.toBe('true');
+    await waitFor(() => expect(isOpen(1, 'Buildings')).toBe(true));
+    await waitFor(() => expect(flashing('color-4.building')).toBe(true), slow);
+    expect(isOpen(1, 'Land & background')).toBe(false);
+  });
+
+  it('clears the colour search so the row can be seen', async () => {
+    render(<App />);
+    toggleAdvanced();
+    showColors();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search colours' }), { target: { value: 'park' } });
+    expect(screen.queryByTestId('color-4.building')).toBeNull();
+    pick('building');
+    expect((screen.getByRole('searchbox', { name: 'Search colours' }) as HTMLInputElement).value).toBe('');
+    await waitFor(() => expect(flashing('color-4.building')).toBe(true), slow);
+  });
+
+  it('a road picked below zoom 13 shows its Low zoom colour; above, its standard one', () => {
+    render(<App />);
+    const road = 'ground-motorway';
+    pick(road, {}, 12);
+    expect(store().variantOf(8)).toBe(1);
+    pick(road, {}, 14);
+    expect(store().variantOf(8)).toBe(0);
+  });
+
+  it('a pin opens its category, builds its row at once and flashes it', async () => {
+    render(<App />);
+    const last = pinTypesOf('shops').filter((t) => !(t.id in unavailablePins)).at(-1)!;
+    const subclass = last.id.slice(last.id.indexOf('=') + 1);
+    pick('pin-shops', { class: 'shop', subclass }, 17);
+    expect(screen.getByRole('tab', { selected: true }).textContent).toMatch(/^Shops/);
+    await waitFor(() => expect(isOpen(0, 'Shops')).toBe(true));
+    // far down a ~190-row group, yet there without waiting for the batches
+    expect(screen.getByTestId(`pin-row-${last.id}`)).toBeTruthy();
+    await waitFor(() => expect(flashing(`pin-row-${last.id}`)).toBe(true), slow);
+  });
+
+  it('picking the same thing again flashes it again', async () => {
+    render(<App />);
+    pick('building');
+    settle();
+    await waitFor(() => expect(flashing('color-4.building')).toBe(true), slow);
+    await waitFor(() => expect(flashing('color-4.building')).toBe(false), slow);
+    pick('building');
+    await waitFor(() => expect(flashing('color-4.building')).toBe(true), slow);
   });
 });
 

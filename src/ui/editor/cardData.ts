@@ -37,3 +37,6 @@ export const basicColorGroups: readonly (readonly [title: string, items: readonl
 
 export const basicColorCount = basicColorGroups.reduce((n, [, items]) => n + items.length, 0);
 export const allColorCount = categories.reduce((n, c) => n + colorCountOf(c), 0);
+
+/** `data-row` of a pin type's row on the advanced Pins card. */
+export const pinRowKey = (typeId: string): string => `pin:${typeId}`;

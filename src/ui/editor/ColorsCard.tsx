@@ -5,15 +5,16 @@ import { basicColorGroups, CARD_TINTS } from './cardData';
 import { useStyleStore } from '../../state/styleStore';
 import { ColorRow } from './ColorRow';
 import { CardFrame, CollapsibleGroup, GroupLabel, Segment } from './controls';
-import { useRulerFocus } from './scrollToGroup';
+import { useRulerFocus, type RowFocus } from './scrollToGroup';
 
 /**
  * The Colors card; [advanced] shows all the style's colours. [focus] is the
  * category number the ruler points at (advanced only): it opens, and the
- * others close.
+ * others close. [highlight] is a colour picked from the map (`c8.motorway`,
+ * in the [focus] category): the card glides on to its row and flashes it.
  */
-export function ColorsCard({ advanced, focus }: { advanced: boolean; focus?: number }) {
-  return advanced ? <AdvancedColors focus={focus} /> : <BasicColors />;
+export function ColorsCard({ advanced, focus, highlight }: { advanced: boolean; focus?: number; highlight?: RowFocus }) {
+  return advanced ? <AdvancedColors focus={focus} highlight={highlight} /> : <BasicColors />;
 }
 
 /** Day / Night: which colours the card edits and the map shows. */
@@ -73,18 +74,20 @@ function VariantSwitch({ num, modes }: { num: number; modes: readonly string[] }
   );
 }
 
-function AdvancedColors({ focus }: { focus?: number }) {
+function AdvancedColors({ focus, highlight }: { focus?: number; highlight?: RowFocus }) {
   const card = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set(focus === undefined ? [1] : [focus]));
   // the ruler moved to another category: clear the search, glide to it, then
   // open it and close the rest
   const [focused, setFocused] = useState(focus);
-  if (focus !== focused) {
+  const [highlighted, setHighlighted] = useState(highlight?.at);
+  if (focus !== focused || (highlight !== undefined && highlight.at !== highlighted)) {
     setFocused(focus);
+    setHighlighted(highlight?.at);
     if (focus !== undefined) setQuery('');
   }
-  useRulerFocus(focus, card, (f) => setOpen(new Set([f])));
+  useRulerFocus(focus, card, (f) => setOpen(new Set([f])), highlight);
   const q = query.trim().toLowerCase();
 
   const sections = categories.flatMap((cat) => {

@@ -5,9 +5,9 @@ import type { PinState } from '../../io/styleXml';
 import { unavailablePins } from '../../map/pinLayers';
 import { subgroupsOf } from '../../data/pinSubgroups';
 import { pinSelectors, useStyleStore } from '../../state/styleStore';
-import { CARD_TINTS } from './cardData';
+import { CARD_TINTS, pinRowKey } from './cardData';
 import { CardFrame, CollapsibleGroup, EyeButton, GroupLabel, PinIcon, Segment, Toggle, ZoomStepper } from './controls';
-import { useRulerFocus } from './scrollToGroup';
+import { useRulerFocus, type RowFocus } from './scrollToGroup';
 
 /** Colour of a pin category: its `<category>.<key>` style colour. */
 function useCategoryColor(category: string): string {
@@ -19,9 +19,11 @@ function useCategoryColor(category: string): string {
 /**
  * The Pins card; [advanced] shows every pin type. [focus] is the category
  * the ruler points at (advanced only): it opens, and the others close.
+ * [highlight] is a pin type picked from the map (its {@link pinRowKey}, in
+ * the [focus] category): the card glides on to its row and flashes it.
  */
-export function PinsCard({ advanced, focus }: { advanced: boolean; focus?: string }) {
-  return advanced ? <AdvancedPins focus={focus} /> : <BasicPins />;
+export function PinsCard({ advanced, focus, highlight }: { advanced: boolean; focus?: string; highlight?: RowFocus }) {
+  return advanced ? <AdvancedPins focus={focus} highlight={highlight} /> : <BasicPins />;
 }
 
 // ------------------------------------------------------------ basic
@@ -106,6 +108,7 @@ function PinTypeRow({ type }: { type: PinType }) {
     <div
       className={`prow${on ? '' : ' off'}${reason ? ' not-shown' : ''}`}
       title={reason}
+      data-row={pinRowKey(type.id)}
       data-testid={`pin-row-${type.id}`}
     >
       <div className="pname">
@@ -142,13 +145,19 @@ function PinTypeRow({ type }: { type: PinType }) {
 /** Rows built per frame: a big group (Shops has ~190 types) opens without a freeze. */
 const ROWS_PER_FRAME = 16;
 
-/** The rows of an open group, under their sub-group headings, built a batch per frame. */
-function GroupRows({ groups }: { groups: readonly (readonly [string, readonly PinType[]])[] }) {
+/**
+ * The rows of an open group, under their sub-group headings, built a batch
+ * per frame. The row [need] (a {@link pinRowKey}) and those before it are
+ * built at once, so a pick from the map can glide straight to it.
+ */
+function GroupRows({ groups, need }: { groups: readonly (readonly [string, readonly PinType[]])[]; need?: string }) {
   const total = groups.reduce((n, [, types]) => n + types.length, 0);
-  const [built, setBuilt] = useState(ROWS_PER_FRAME);
+  const [batches, setBatches] = useState(ROWS_PER_FRAME);
+  const needAt = need === undefined ? -1 : groups.flatMap(([, types]) => types).findIndex((t) => pinRowKey(t.id) === need);
+  const built = Math.max(batches, needAt + 1);
   useEffect(() => {
     if (built >= total || typeof requestAnimationFrame !== 'function') return;
-    const frame = requestAnimationFrame(() => setBuilt((b) => b + ROWS_PER_FRAME));
+    const frame = requestAnimationFrame(() => setBatches(built + ROWS_PER_FRAME));
     return () => cancelAnimationFrame(frame);
   }, [built, total]);
   const starts = groups.map((_, i) => groups.slice(0, i).reduce((n, [, types]) => n + types.length, 0));
@@ -166,7 +175,7 @@ function GroupRows({ groups }: { groups: readonly (readonly [string, readonly Pi
   });
 }
 
-function AdvancedPins({ focus }: { focus?: string }) {
+function AdvancedPins({ focus, highlight }: { focus?: string; highlight?: RowFocus }) {
   const pins = useStyleStore((s) => s.pins);
   const card = useRef<HTMLElement>(null);
   const [byZoom, setByZoom] = useState(false);
@@ -176,14 +185,21 @@ function AdvancedPins({ focus }: { focus?: string }) {
   // the ruler moved to another category: show categories, glide to it, then
   // open it and close the rest
   const [focused, setFocused] = useState(focus);
-  if (focus !== focused) {
+  const [highlighted, setHighlighted] = useState(highlight?.at);
+  if (focus !== focused || (highlight !== undefined && highlight.at !== highlighted)) {
     setFocused(focus);
+    setHighlighted(highlight?.at);
     if (focus !== undefined) setByZoom(false);
   }
-  useRulerFocus(focus, card, (f) => {
-    setClosing(new Set([...open].filter((g) => g !== f)));
-    setOpen(new Set([f]));
-  });
+  useRulerFocus(
+    focus,
+    card,
+    (f) => {
+      setClosing(new Set([...open].filter((g) => g !== f)));
+      setOpen(new Set([f]));
+    },
+    highlight,
+  );
   useEffect(() => {
     if (closing.size === 0) return;
     const timer = window.setTimeout(() => setClosing(new Set()), CLOSE_MS);
@@ -241,7 +257,7 @@ function AdvancedPins({ focus }: { focus?: string }) {
                 All later +1
               </button>
             </div>
-            <GroupRows groups={zoomGroup ? [['', list]] : subgroupsOf(gid, list)} />
+            <GroupRows groups={zoomGroup ? [['', list]] : subgroupsOf(gid, list)} need={gid === focus ? highlight?.row : undefined} />
           </>
         )}
       </CollapsibleGroup>

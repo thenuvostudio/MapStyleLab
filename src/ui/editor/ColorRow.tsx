@@ -31,7 +31,7 @@ export function ColorRow({ num, colorKey, label }: { num: number; colorKey: stri
   };
 
   return (
-    <div className={`color-row${notShown[id] ? ' not-shown' : ''}`} title={reason} data-testid={`color-${num}.${colorKey}`}>
+    <div className={`color-row${notShown[id] ? ' not-shown' : ''}`} title={reason} data-row={id} data-testid={`color-${num}.${colorKey}`}>
       <span className="name">
         {label}
         {shared && (

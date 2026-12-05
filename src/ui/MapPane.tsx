@@ -1,6 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { MapLibreMap } from '../map/maplibre';
+import { usePickStore } from '../state/pickStore';
 import { previewColors, useStyleStore } from '../state/styleStore';
 import { useEffect, useRef, useState } from 'react';
 
@@ -9,6 +10,7 @@ import { MAP_MAX_ZOOM, MAP_MIN_ZOOM, MAP_START } from '../map/config';
 import { addPinIcon, refreshPinIcons } from '../map/pinIcons';
 import { applyPins } from '../map/pinLayers';
 import { LevelControl } from './LevelControl';
+import { MapPicker } from './MapPicker';
 
 type Failure = 'webgl' | 'tiles' | null;
 
@@ -21,6 +23,9 @@ type Failure = 'webgl' | 'tiles' | null;
  * The map runs on under the editor (seen blurred through it): its canvas is
  * as wide as the window, with the covered part kept out of the map's
  * centre by padding.
+ *
+ * Pick from map (the eyedropper in the zoom control) is offered once the
+ * map has loaded.
  */
 export function MapPane() {
   const container = useRef<HTMLDivElement>(null);
@@ -28,6 +33,9 @@ export function MapPane() {
   const mapRef = useRef<MapLibreMap | null>(null);
   const [level, setLevel] = useState(MAP_START.zoom);
   const [failure, setFailure] = useState<Failure>(null);
+  /** The map, once it has loaded: what Pick from map works on. */
+  const [loadedMap, setLoadedMap] = useState<MapLibreMap | null>(null);
+  const picking = usePickStore((s) => s.picking);
 
   useEffect(() => {
     const el = container.current;
@@ -81,6 +89,7 @@ export function MapPane() {
     map.on('load', () => {
       loaded = true;
       setFailure(null);
+      setLoadedMap(map);
       sync();
     });
     const unsubscribe = useStyleStore.subscribe(() => {
@@ -108,6 +117,8 @@ export function MapPane() {
     return () => {
       unsubscribe();
       observer.disconnect();
+      usePickStore.getState().setPicking(false);
+      setLoadedMap(null);
       map.remove();
       mapRef.current = null;
     };
@@ -120,7 +131,7 @@ export function MapPane() {
   };
 
   return (
-    <section ref={pane} className="map-pane" aria-label="Map preview">
+    <section ref={pane} className={`map-pane${picking ? ' picking' : ''}`} aria-label="Map preview">
       <div ref={container} className="map-canvas" data-testid="map" />
       <div className="app-title">MapStyleLab</div>
       <LevelControl
@@ -128,7 +139,11 @@ export function MapPane() {
         canZoomIn={level < MAP_MAX_ZOOM - 0.01}
         canZoomOut={level > MAP_MIN_ZOOM + 0.01}
         onZoom={zoomBy}
+        canPick={loadedMap !== null}
+        picking={picking}
+        onPick={() => usePickStore.getState().setPicking(!picking)}
       />
+      <MapPicker map={loadedMap} pane={pane} />
       {failure && (
         <div className="map-failure" role="alert">
           {failure === 'webgl'

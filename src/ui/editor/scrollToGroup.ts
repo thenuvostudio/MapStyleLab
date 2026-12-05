@@ -18,6 +18,49 @@ function groupIn(root: HTMLElement | null, groupKey: string) {
 
 const topOf = (el: HTMLElement, scroller: HTMLElement) => el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 
+/** A row flashes this long once the card has glided to it (see [data-flash] in editor.css). */
+export const FLASH_MS = 1600;
+
+/** One row to show after the group opens: the `data-row` value, and a stamp so the same row can be asked for again. */
+export interface RowFocus {
+  readonly row: string;
+  readonly at: number;
+}
+
+/** Glides [scroller] until [row] is in view (centred when it was out of view), then flashes it. */
+function showRow(row: HTMLElement, scroller: HTMLElement): () => void {
+  const top = topOf(row, scroller);
+  const inView = top >= TOP_GAP && top + row.offsetHeight <= scroller.clientHeight;
+  const flash = () => {
+    row.setAttribute('data-flash', '');
+    const timer = setTimeout(() => row.removeAttribute('data-flash'), FLASH_MS);
+    return () => {
+      clearTimeout(timer);
+      row.removeAttribute('data-flash');
+    };
+  };
+  if (inView) return flash();
+  const from = scroller.scrollTop;
+  const end = Math.min(
+    Math.max(from + top - (scroller.clientHeight - row.offsetHeight) / 2, 0),
+    scroller.scrollHeight - scroller.clientHeight,
+  );
+  let stop = () => {};
+  const cancel = animate(
+    GLIDE_MS,
+    (p) => {
+      scroller.scrollTop = from + (end - from) * ease(p);
+    },
+    () => {
+      stop = flash();
+    },
+  );
+  return () => {
+    cancel();
+    stop();
+  };
+}
+
 /** Runs [step] every frame for [ms] (with the share done, 0–1), then [done]. Returns a cancel function. */
 function animate(ms: number, step: (p: number) => void, done: () => void): () => void {
   if (typeof requestAnimationFrame !== 'function') {
@@ -45,12 +88,18 @@ function animate(ms: number, step: (p: number) => void, done: () => void): () =>
  *    group where it is. Groups above it are off screen, so they close at
  *    once and the view is corrected in the same frame; groups below it
  *    slide shut as usual.
+ * 3. with [row] (a pick from the map), glide on to that row of the group
+ *    and flash it. A new [row] runs all three steps again, even for the
+ *    group already in focus.
  */
 export function useRulerFocus<K extends string | number>(
   focus: K | undefined,
   root: RefObject<HTMLElement | null>,
   onArrive: (focus: K) => void,
+  row?: RowFocus,
 ): void {
+  const rowKey = row?.row;
+  const rowAt = row?.at;
   const arrive = useRef(onArrive);
   useEffect(() => {
     arrive.current = onArrive;
@@ -62,6 +111,10 @@ export function useRulerFocus<K extends string | number>(
       arrive.current(focus);
       return;
     }
+    const rowIn = (scroller: HTMLElement) =>
+      rowKey === undefined
+        ? null
+        : ([...scroller.querySelectorAll<HTMLElement>('[data-row]')].find((r) => r.dataset.row === rowKey) ?? null);
     const { el, scroller } = found;
     let cancel = () => {};
     const from = scroller.scrollTop;
@@ -86,9 +139,11 @@ export function useRulerFocus<K extends string | number>(
         // keep it still while anything else settles
         cancel = animate(HOLD_MS, hold, () => {
           for (const body of above) body.style.transition = '';
+          const target = rowIn(scroller);
+          if (target) cancel = showRow(target, scroller);
         });
       },
     );
     return () => cancel();
-  }, [focus, root]);
+  }, [focus, root, rowKey, rowAt]);
 }

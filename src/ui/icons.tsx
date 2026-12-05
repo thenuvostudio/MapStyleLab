@@ -35,3 +35,7 @@ export const EyeOffIcon = () => (
     ]}
   />
 );
+/** Eyedropper: Pick from map. */
+export const PickIcon = () => (
+  <Icon paths={['M4 20l1-3 8.5-8.5 2 2L7 19l-3 1Z', 'M12.5 6.5l5 5', 'M15 4a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3l-2.5 2.5-5-5Z']} />
+);
